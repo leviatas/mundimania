@@ -58,6 +58,15 @@ export function registerBlocks() {
     };
   }
 
+  // En celular, los campos numéricos abren el teclado de números.
+  const origCreate = Blockly.FieldNumber.prototype.widgetCreate_;
+  Blockly.FieldNumber.prototype.widgetCreate_ = function (...a) {
+    const input = origCreate.apply(this, a);
+    input.setAttribute('inputmode', 'decimal');
+    input.setAttribute('enterkeyhint', 'done');
+    return input;
+  };
+
   for (const d of BLOCKS) javascriptGenerator.forBlock[d.type] = d.gen;
   Object.assign(javascriptGenerator.forBlock, VARIABLE_GENERATORS);
 }
@@ -65,10 +74,12 @@ export function registerBlocks() {
 // Bloques sueltos que no cuelgan de un evento se marcan como desactivados visualmente.
 export const HAT_TYPES = new Set(BLOCKS.filter((d) => d.kind === 'hat').map((d) => d.type));
 
-export function buildToolbox() {
+/** compact = celular: ícono arriba y palabra corta abajo, en una columna angosta. */
+export function buildToolbox(compact = false) {
+  const label = (icon, name, short) => (compact ? `${icon}\n${short}` : `${icon} ${name}`);
   const contents = CATEGORIES.map((c) => ({
     kind: 'category',
-    name: c.name,
+    name: label(c.icon, c.name, c.short),
     colour: c.colour,
     contents: BLOCKS.filter((d) => d.cat === c.id).map((d) => {
       const inputs = {};
@@ -76,7 +87,7 @@ export function buildToolbox() {
       return { kind: 'block', type: d.type, inputs };
     }),
   }));
-  contents.splice(7, 0, { kind: 'category', name: '📦 Variables', colour: '#FF8C1A', custom: 'VARIABLE' });
+  contents.splice(7, 0, { kind: 'category', name: label('📦', 'Variables', 'Variables'), colour: '#FF8C1A', custom: 'VARIABLE' });
   return { kind: 'categoryToolbox', contents };
 }
 

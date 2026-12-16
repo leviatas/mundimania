@@ -33,6 +33,23 @@ export default function Stage({ engineRef, project, selectedId, running, onRun, 
   // En computadora se juega con el teclado: los botones táctiles solo aparecen en pantallas táctiles.
   const effective = !isTouch ? 'none' : controls === 'auto' ? 'pad' : controls;
 
+  // Pantalla completa de verdad donde el navegador lo permite (Android, tablets); en iPhone queda la versión CSS.
+  const toggleFull = () => {
+    const next = !full;
+    setFull(next);
+    const d = document;
+    try {
+      if (next && isTouch && !d.fullscreenElement && d.documentElement.requestFullscreen) {
+        d.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+      } else if (!next && d.fullscreenElement) d.exitFullscreen().catch(() => {});
+    } catch { /* sin soporte */ }
+  };
+  useEffect(() => {
+    const onFs = () => { if (!document.fullscreenElement && full && editable) setFull(false); };
+    document.addEventListener('fullscreenchange', onFs);
+    return () => document.removeEventListener('fullscreenchange', onFs);
+  }, [full, setFull, editable]);
+
   const submitAsk = (e) => {
     e.preventDefault();
     ask?.resolve(answer);
@@ -45,7 +62,7 @@ export default function Stage({ engineRef, project, selectedId, running, onRun, 
         <button className="btn-run" onClick={onRun} title="Empezar" aria-label="Empezar">▶</button>
         <button className="btn-stop" onClick={onStop} title="Detener" aria-label="Detener">■</button>
         <span className="stage-title">{project?.title}</span>
-        <button className="btn-ghost" onClick={() => setFull(!full)} title="Pantalla completa" aria-label="Pantalla completa">
+        <button className="btn-ghost" onClick={toggleFull} title="Pantalla completa" aria-label="Pantalla completa">
           {full ? '🗗' : '⛶'}
         </button>
       </div>

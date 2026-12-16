@@ -10,6 +10,9 @@ import {
   newProject, newSprite, uid, loadLocal, saveLocal, saveRemote, loadRemote, isOwned, countPlay, getAuthor, setAuthor,
 } from './project.js';
 
+// Mismo criterio que el CSS: celular, tablet vertical o teléfono acostado.
+const COMPACT_MQ = '(max-width: 899px), (max-height: 520px)';
+
 const KEYMAP = { ' ': 'space', ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
 const keyName = (e) => KEYMAP[e.key] || (/^[a-z0-9]$/i.test(e.key) ? e.key.toLowerCase() : null);
 
@@ -33,6 +36,15 @@ export default function App() {
   const [toast, setToast] = useState(null);
   const [full, setFull] = useState(playMode);
   const [loading, setLoading] = useState(!!route);
+  const [whoOpen, setWhoOpen] = useState(false);
+
+  // cerrar el selector de objeto al tocar afuera
+  useEffect(() => {
+    if (!whoOpen) return;
+    const close = (e) => { if (!e.target.closest('.who-pop, .who-btn')) setWhoOpen(false); };
+    window.addEventListener('pointerdown', close);
+    return () => window.removeEventListener('pointerdown', close);
+  }, [whoOpen]);
 
   const engineRef = useRef(null);
   const editorRef = useRef(null);
@@ -142,7 +154,7 @@ export default function App() {
     eng.setProject(p);
     eng.start(codes);
     if (playMode && route) countPlay(route.id);
-    if (window.matchMedia('(max-width: 899px)').matches) setView('stage');
+    if (window.matchMedia(COMPACT_MQ).matches) setView('stage');
   }, [latestProject, notify, playMode, route]);
 
   const stop = useCallback(() => engineRef.current?.stop(), []);
@@ -198,10 +210,10 @@ export default function App() {
   // ---------- modo "solo jugar" ----------
   if (playMode) {
     return (
-      <div className="app play-mode">
+      <div className={`app play-mode ${running ? 'is-running' : ''}`}>
         <Stage engineRef={engineRef} project={project} selectedId={null} running={running} onRun={run} onStop={stop}
           callbacks={stageCallbacks} full setFull={() => {}} editable={false} />
-        <div className="play-footer">
+        {!running && <div className="play-footer">
           {loading ? <span>Cargando…</span> : (
             <>
               <span className="play-title">{project.title}{project.author ? ` · por ${project.author}` : ''}</span>
@@ -209,7 +221,7 @@ export default function App() {
               <a className="btn-ghost" href="#/" onClick={() => setTimeout(() => location.reload(), 0)}>🏠 Crear el mío</a>
             </>
           )}
-        </div>
+        </div>}
         {toast && <div className={`toast toast-${toast.kind}`} key={toast.id}>{toast.msg}</div>}
       </div>
     );
@@ -235,15 +247,30 @@ export default function App() {
       <main className="workspace">
         <section className="pane pane-code">
           <div className="pane-head">
-            <span className="coding-who">
-              Programando a <b>{selected?.costumes[selected.costume] || ''} {selected?.name}</b>
-            </span>
+            <span className="who-label">Programando a</span>
+            <button className="who-btn" onClick={() => setWhoOpen((o) => !o)} aria-label="Elegir objeto para programar">
+              <span className="who-emoji">{selected?.costumes[selected.costume] || ''}</span>
+              <span className="who-name">{selected?.name}</span>
+              <span className="who-caret">▼</span>
+            </button>
+            <span style={{ flex: 1 }} />
             <div className="pane-tools">
               <button onClick={() => editorRef.current?.undo()} title="Deshacer" aria-label="Deshacer">↶</button>
               <button onClick={() => editorRef.current?.redo()} title="Rehacer" aria-label="Rehacer">↷</button>
               <button onClick={() => editorRef.current?.cleanUp()} title="Ordenar bloques" aria-label="Ordenar bloques">🧹</button>
             </div>
           </div>
+          {whoOpen && (
+            <div className="who-pop" role="menu">
+              {project.sprites.map((s) => (
+                <button key={s.id} className={`sprite-card ${s.id === selected?.id ? 'is-sel' : ''}`}
+                  onClick={() => { setSelectedId(s.id); setWhoOpen(false); }}>
+                  <span className="sprite-emoji">{s.costumes[s.costume] || s.costumes[0]}</span>
+                  <span className="sprite-name">{s.name}</span>
+                </button>
+              ))}
+            </div>
+          )}
           <BlocklyEditor sprite={selected} loadKey={loadKey} variables={project.variables} onChange={onBlocksChange}
             onVariables={onVariables} apiRef={editorRef} />
         </section>

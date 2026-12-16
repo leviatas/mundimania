@@ -6,16 +6,16 @@ import { Order } from 'blockly/javascript';
 import { spriteOptions, KEY_OPTIONS, BACKGROUNDS, SOUNDS, NOTES, COLORS } from './registry.js';
 
 export const CATEGORIES = [
-  { id: 'events', name: '⚡ Eventos', colour: '#FFBF00' },
-  { id: 'motion', name: '🏃 Movimiento', colour: '#4C97FF' },
-  { id: 'looks', name: '🎨 Apariencia', colour: '#9966FF' },
-  { id: 'sound', name: '🎵 Sonido', colour: '#CF63CF' },
-  { id: 'control', name: '🔁 Control', colour: '#FFAB19' },
-  { id: 'sensing', name: '👀 Sensores', colour: '#5CB1D6' },
-  { id: 'operators', name: '➗ Operadores', colour: '#59C059' },
-  { id: 'physics', name: '🪐 Física', colour: '#FF6680' },
-  { id: 'effects', name: '✨ Efectos', colour: '#0FBDA8' },
-  { id: 'game', name: '🎮 Juego', colour: '#E0533D' },
+  { id: 'events', icon: '⚡', name: 'Eventos', short: 'Eventos', colour: '#FFBF00' },
+  { id: 'motion', icon: '🏃', name: 'Movimiento', short: 'Mover', colour: '#4C97FF' },
+  { id: 'looks', icon: '🎨', name: 'Apariencia', short: 'Aspecto', colour: '#9966FF' },
+  { id: 'sound', icon: '🎵', name: 'Sonido', short: 'Sonido', colour: '#CF63CF' },
+  { id: 'control', icon: '🔁', name: 'Control', short: 'Control', colour: '#FFAB19' },
+  { id: 'sensing', icon: '👀', name: 'Sensores', short: 'Sentir', colour: '#5CB1D6' },
+  { id: 'operators', icon: '➗', name: 'Operadores', short: 'Operar', colour: '#59C059' },
+  { id: 'physics', icon: '🪐', name: 'Física', short: 'Física', colour: '#FF6680' },
+  { id: 'effects', icon: '✨', name: 'Efectos', short: 'Efectos', colour: '#0FBDA8' },
+  { id: 'game', icon: '🎮', name: 'Juego', short: 'Juego', colour: '#E0533D' },
 ];
 
 // --- argumentos -------------------------------------------------------------

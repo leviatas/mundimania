@@ -90,6 +90,7 @@ input { font: inherit; color: inherit; }
 .stage-canvas {
   display: block; width: 100%; aspect-ratio: 4 / 3; border-radius: 12px; background: #fff;
   border: 2px solid var(--line); touch-action: none; user-select: none; -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 .stage-hint { position: absolute; left: 8px; bottom: 8px; font-size: 12px; font-weight: 800; color: rgba(40, 40, 80, .55); background: rgba(255,255,255,.7); padding: 2px 8px; border-radius: 8px; pointer-events: none; }
 
@@ -122,7 +123,7 @@ input { font: inherit; color: inherit; }
 .tc-key {
   pointer-events: auto; border: 0; border-radius: 16px; background: rgba(255,255,255,.55); backdrop-filter: blur(4px);
   font-size: 22px; font-weight: 900; color: #2b2d4a; box-shadow: 0 3px 0 rgba(0,0,0,.25);
-  user-select: none; -webkit-user-select: none; touch-action: none;
+  user-select: none; -webkit-user-select: none; touch-action: none; -webkit-touch-callout: none;
 }
 .tc-key:active { background: rgba(255,255,255,.85); transform: translateY(2px); box-shadow: none; }
 .tc-up { grid-area: 1 / 2; } .tc-left { grid-area: 2 / 1; } .tc-right { grid-area: 2 / 3; } .tc-down { grid-area: 3 / 2; }
@@ -231,7 +232,7 @@ button.card .card-title { padding-bottom: 10px; }
 .play-mode .stage-bar .btn-ghost:last-child { display: none; }
 
 /* ---------- tablet vertical y celular ---------- */
-@media (max-width: 899px) {
+@media (max-width: 899px), (max-height: 520px) {
   .topbar { height: 56px; gap: 6px; padding: 0 8px; }
   .brand-name { display: none; }
   .title-input { max-width: none; height: 38px; }
@@ -266,11 +267,85 @@ button.card .card-title { padding-bottom: 10px; }
   .btn-top { min-width: 40px; padding: 0 8px; }
 }
 
-@media (max-width: 899px) {
-  .toast { bottom: calc(var(--tabbar) + var(--safe-b) + 12px); }
+
+/* ---------- paleta compacta (celular) ---------- */
+.toolbox-compact .blocklyToolboxCategoryContainer { margin: 0; }
+.toolbox-compact .blocklyToolboxCategory {
+  min-height: 52px; height: auto !important; padding: 4px 2px !important; width: 62px;
+  border-left-width: 5px !important; display: flex; align-items: center; justify-content: center;
 }
-@media (max-width: 560px) {
-  .blocklyTreeLabel, .blocklyToolboxCategoryLabel { font-size: 12px !important; }
-  .blocklyToolboxCategory { padding-right: 4px !important; }
-  .blocklyToolboxCategoryContainer .blocklyToolboxCategory { margin-bottom: 0 !important; }
+.toolbox-compact .blocklyTreeRowContentContainer { display: block; width: 100%; }
+.toolbox-compact .blocklyToolboxCategoryIcon { display: none !important; }
+.toolbox-compact .blocklyToolboxCategoryLabel {
+  display: block; white-space: pre-line; text-align: center; padding: 0 !important;
+  font-size: 10.5px !important; line-height: 1.15 !important;
+}
+.toolbox-compact .blocklyToolboxCategoryLabel::first-line { font-size: 21px; line-height: 1.3; }
+
+/* ---------- selector de objeto en la pestaña de bloques ---------- */
+.who-btn { display: flex; align-items: center; gap: 6px; border: 2px solid var(--line); background: #fff; border-radius: 12px; height: 40px; padding: 0 10px; font-weight: 800; min-width: 0; max-width: 60%; }
+.who-btn .who-emoji { font-size: 22px; }
+.who-btn .who-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.who-btn .who-caret { color: var(--muted); font-size: 12px; }
+.who-label { color: var(--muted); font-weight: 800; white-space: nowrap; }
+.who-pop {
+  position: absolute; top: 52px; left: 8px; z-index: 120; background: #fff; border-radius: 16px; padding: 8px;
+  box-shadow: 0 10px 30px rgba(0,0,0,.2); display: grid; grid-template-columns: repeat(auto-fill, 76px); gap: 6px;
+  width: min(360px, calc(100% - 16px)); max-height: 60%; overflow: auto; animation: pop .15s;
+}
+.who-pop .sprite-card { width: 76px; height: 80px; }
+.pane-code { position: relative; }
+
+/* ---------- celular y tablet en vertical / teléfono acostado ---------- */
+@media (max-width: 899px), (max-height: 520px) {
+  .toast { bottom: calc(var(--tabbar) + var(--safe-b) + 12px); }
+  .who-label { display: none; }
+}
+
+/* Teléfono acostado: pestañas en una columna a la izquierda y todo el alto para el escenario */
+@media (max-height: 520px) and (orientation: landscape) {
+  .app { padding-left: calc(72px + env(safe-area-inset-left, 0px)); }
+  .topbar { height: 48px; }
+  .title-input { height: 34px; }
+  .btn-top, .btn-run, .btn-stop { height: 38px; }
+  .workspace { padding: 4px 4px 4px 4px; padding-bottom: calc(4px + var(--safe-b)); }
+  .tabbar {
+    left: 0; top: 0; bottom: 0; right: auto; width: calc(72px + env(safe-area-inset-left, 0px)); height: auto;
+    flex-direction: column; border-top: 0; border-right: 2px solid var(--line); padding: 0 0 0 env(safe-area-inset-left, 0px);
+  }
+  .toast { bottom: calc(12px + var(--safe-b)); }
+  .pane-head { padding: 3px 8px; }
+  .pane-tools button { height: 34px; }
+  .who-btn { height: 34px; }
+  .view-stage .pane-stage { padding: 4px; }
+  .view-stage .stage-bar { display: none; }
+  .view-stage .stage-box { width: min(100% - 300px, calc((100dvh - 64px) * 4 / 3)); margin: 0 auto; }
+  .view-sprites .pane-side { flex-direction: row; }
+  .view-sprites .pane-stage { width: 44%; display: flex; align-items: center; }
+  .view-sprites .stage-box { width: 100%; }
+  /* los controles van a los costados del escenario */
+  .view-stage .stage-wrap .touch-controls, .is-full .touch-controls {
+    position: absolute; left: 0; right: 0; bottom: 8px; padding: 0 8px;
+  }
+  .view-stage .stage-wrap:not(.is-full) .tc-key { background: rgba(255,255,255,.65); }
+  .view-stage .stage-wrap:not(.is-full) .tc-a { background: rgba(46,204,113,.85); }
+  .view-stage .stage-wrap:not(.is-full) .tc-b { background: rgba(255,90,90,.85); }
+  .is-full .stage-wrap, .stage-wrap.is-full { padding-top: 4px; }
+  .tc-dpad { grid-template-columns: repeat(3, 44px); grid-template-rows: repeat(3, 44px); gap: 3px; }
+  .tc-a { width: 56px; height: 56px; }
+  .tc-b { width: 48px; height: 48px; }
+  .tc-actions { flex-direction: column-reverse; align-items: center; gap: 8px; }
+  .stage-wrap.is-full .stage-box { width: min(100%, calc((100dvh - 60px) * 4 / 3)); }
+}
+
+/* ---------- modo "solo jugar" en celular ---------- */
+.play-mode.is-running .stage-wrap.is-full { padding-bottom: calc(8px + var(--safe-b)); }
+.play-mode.is-running .stage-wrap.is-full .stage-box { width: min(100%, calc((100dvh - 80px) * 4 / 3)); }
+@media (max-height: 520px) and (orientation: landscape) {
+  .app.play-mode { padding-left: 0; }
+  .play-mode .stage-wrap.is-full .stage-box,
+  .play-mode.is-running .stage-wrap.is-full .stage-box,
+  .stage-wrap.is-full .stage-box { width: min(100% - 300px, calc((100dvh - 64px) * 4 / 3)); }
+  .play-mode:not(.is-running) .stage-wrap.is-full .stage-box { width: min(100%, calc((100dvh - 120px) * 4 / 3)); }
+  .play-footer { padding-top: 4px; padding-bottom: calc(4px + var(--safe-b)); }
 }

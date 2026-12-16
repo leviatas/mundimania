@@ -32,7 +32,7 @@ export function newProject() {
       blocks: [{
         type: 'ev_flag', x: 30, y: 30,
         next: { block: { type: 'lo_say_secs', inputs: {
-          TEXT: { shadow: { type: 'text', fields: { TEXT: '¡Hola! Arrastrá bloques para programarme 🐱' } } },
+          TEXT: { shadow: { type: 'text', fields: { TEXT: '¡Hola! 🐱' } } },
           SECS: { shadow: { type: 'math_number', fields: { NUM: 3 } } },
         } } },
       }],

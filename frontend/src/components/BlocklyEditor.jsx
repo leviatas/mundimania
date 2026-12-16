@@ -3,6 +3,16 @@ import { Blockly, registerBlocks, buildToolbox, theme } from '../blocks/setup.js
 
 registerBlocks();
 
+/** Encuadra los programas arriba a la izquierda (al lado de la paleta), así se ven aunque la pantalla sea angosta. */
+function showProgramsTopLeft(ws) {
+  if (!ws.getTopBlocks(false).length) { ws.scrollCenter(); return; }
+  const box = ws.getBlocksBoundingBox();
+  const k = ws.scale;
+  ws.scroll(20 - box.left * k, 20 - box.top * k);
+}
+
+const isCompact = () => window.innerWidth < 600 || window.innerHeight < 520;
+
 /**
  * Editor de bloques. Carga los bloques del objeto seleccionado y avisa cada cambio.
  * apiRef expone: flush() (guarda ya), undo(), redo(), cleanUp().
@@ -25,8 +35,12 @@ export default function BlocklyEditor({ sprite, loadKey, variables, onChange, on
 
   useEffect(() => {
     const small = window.innerWidth < 700;
+    let compact = isCompact();
+    divRef.current.classList.toggle('toolbox-compact', compact);
     const ws = Blockly.inject(divRef.current, {
-      toolbox: buildToolbox(),
+      toolbox: buildToolbox(compact),
+      // en celular, editar números y textos directamente en el bloque (no con un cuadro de diálogo)
+      modalInputs: false,
       renderer: 'zelos',
       theme,
       media: '/blockly-media/',
@@ -37,6 +51,7 @@ export default function BlocklyEditor({ sprite, loadKey, variables, onChange, on
       grid: { spacing: 40, length: 3, colour: '#dfe4f6', snap: false },
     });
     wsRef.current = ws;
+    if (import.meta.env.DEV) window.__ws = ws; // para pruebas automáticas
     ws.addChangeListener(Blockly.Events.disableOrphans);
     ws.addChangeListener((e) => {
       if (e.isUiEvent) return;
@@ -46,7 +61,15 @@ export default function BlocklyEditor({ sprite, loadKey, variables, onChange, on
       clearTimeout(timerRef.current);
       timerRef.current = setTimeout(save, 400);
     });
-    const ro = new ResizeObserver(() => Blockly.svgResize(ws));
+    const ro = new ResizeObserver(() => {
+      const c = isCompact();
+      if (c !== compact) {
+        compact = c;
+        divRef.current?.classList.toggle('toolbox-compact', c);
+        ws.updateToolbox(buildToolbox(c));
+      }
+      Blockly.svgResize(ws);
+    });
     ro.observe(divRef.current);
     return () => {
       ro.disconnect();
@@ -85,7 +108,7 @@ export default function BlocklyEditor({ sprite, loadKey, variables, onChange, on
       Blockly.Events.disable();
       try { ws.cleanUp(); } finally { Blockly.Events.enable(); }
     }
-    ws.scrollCenter();
+    showProgramsTopLeft(ws);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sprite?.id, loadKey]);
 

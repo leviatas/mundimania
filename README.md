@@ -59,7 +59,7 @@ Sin el perfil `tunnel` queda accesible solo en la red local: `http://IP:8080`.
 
 1. **Cloudflare** → Zero Trust → *Networks → Tunnels* → *Create a tunnel* (tipo *Cloudflared*), nombre `mundimania`.
    Copiá el **token** que aparece en el comando de Docker.
-2. En el túnel, pestaña *Public Hostname* → agregá por ejemplo `mundimania.tudominio.com` con
+2. En el túnel, pestaña *Public Hostname* → agregá `mundimania.leviatas.com` con
    servicio **HTTP** y URL **`web:80`**.
 3. En la Raspberry (Raspberry Pi OS de 64 bits):
    ```bash

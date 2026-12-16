@@ -1,0 +1,23 @@
+{
+  "name": "mundimania-web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "media": "node -e \"require('fs').cpSync('node_modules/blockly/media','public/blockly-media',{recursive:true})\"",
+    "predev": "npm run media",
+    "prebuild": "npm run media",
+    "dev": "vite --host",
+    "build": "vite build",
+    "preview": "vite preview --host"
+  },
+  "dependencies": {
+    "blockly": "^13.5.1",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^5.0.0",
+    "vite": "^7.1.0"
+  }
+}

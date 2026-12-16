@@ -1,0 +1,11 @@
+{
+  "name": "mundimania-api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/server.js",
+    "dev": "DATA_DIR=./data node --watch --disable-warning=ExperimentalWarning src/server.js"
+  },
+  "engines": { "node": ">=22.13" }
+}

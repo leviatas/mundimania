@@ -1,0 +1,65 @@
+import { useEffect, useRef, useState } from 'react';
+import { Engine } from '../engine/engine.js';
+import TouchControls from './TouchControls.jsx';
+
+const isTouch = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
+
+export default function Stage({ engineRef, project, selectedId, running, onRun, onStop, callbacks, full, setFull, editable = true }) {
+  const canvasRef = useRef(null);
+  const [controls, setControls] = useState('none');
+  const [ask, setAsk] = useState(null); // {q, resolve}
+  const [answer, setAnswer] = useState('');
+  const cbRef = useRef(callbacks);
+  cbRef.current = callbacks;
+
+  useEffect(() => {
+    const eng = new Engine(canvasRef.current, {
+      onRunChange: (r) => cbRef.current.onRunChange?.(r),
+      onError: (m) => cbRef.current.onError?.(m),
+      onSpriteMoved: (id, x, y) => cbRef.current.onSpriteMoved?.(id, x, y),
+      onSelect: (id) => cbRef.current.onSelect?.(id),
+      onControls: (m) => setControls(m),
+      onAsk: (q) => new Promise((resolve) => { setAnswer(''); setAsk({ q, resolve }); }),
+    });
+    engineRef.current = eng;
+    return () => { eng.destroy(); engineRef.current = null; };
+  }, [engineRef]);
+
+  useEffect(() => { engineRef.current?.setProject(project); }, [project, engineRef]);
+  useEffect(() => { if (engineRef.current) engineRef.current.selectedId = selectedId; }, [selectedId, engineRef]);
+  useEffect(() => { if (engineRef.current) engineRef.current.editable = editable; }, [editable, engineRef]);
+  useEffect(() => { if (!running) setAsk(null); }, [running]);
+
+  // En computadora se juega con el teclado: los botones táctiles solo aparecen en pantallas táctiles.
+  const effective = !isTouch ? 'none' : controls === 'auto' ? 'pad' : controls;
+
+  const submitAsk = (e) => {
+    e.preventDefault();
+    ask?.resolve(answer);
+    setAsk(null);
+  };
+
+  return (
+    <div className={`stage-wrap ${full ? 'is-full' : ''}`}>
+      <div className="stage-bar">
+        <button className="btn-run" onClick={onRun} title="Empezar" aria-label="Empezar">▶</button>
+        <button className="btn-stop" onClick={onStop} title="Detener" aria-label="Detener">■</button>
+        <span className="stage-title">{project?.title}</span>
+        <button className="btn-ghost" onClick={() => setFull(!full)} title="Pantalla completa" aria-label="Pantalla completa">
+          {full ? '🗗' : '⛶'}
+        </button>
+      </div>
+      <div className="stage-box">
+        <canvas ref={canvasRef} className="stage-canvas" />
+        {!running && editable && !full && <div className="stage-hint">Arrastrá los objetos para ubicarlos</div>}
+        {ask && (
+          <form className="ask-box" onSubmit={submitAsk}>
+            <input autoFocus value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder={ask.q} maxLength={100} />
+            <button type="submit">✔</button>
+          </form>
+        )}
+      </div>
+      {running && effective !== 'none' && <TouchControls mode={effective} engineRef={engineRef} />}
+    </div>
+  );
+}

@@ -1,0 +1,297 @@
+// Definición de todos los bloques de Mundimanía en un mini-DSL.
+// Cada bloque declara su forma, sus argumentos y el código JS que genera.
+// REGLA DE SEGURIDAD: los valores de campos (texto, desplegables) SIEMPRE se
+// insertan con JSON.stringify, nunca crudos: los proyectos de la galería son públicos.
+import { Order } from 'blockly/javascript';
+import { spriteOptions, KEY_OPTIONS, BACKGROUNDS, SOUNDS, NOTES, COLORS } from './registry.js';
+
+export const CATEGORIES = [
+  { id: 'events', name: '⚡ Eventos', colour: '#FFBF00' },
+  { id: 'motion', name: '🏃 Movimiento', colour: '#4C97FF' },
+  { id: 'looks', name: '🎨 Apariencia', colour: '#9966FF' },
+  { id: 'sound', name: '🎵 Sonido', colour: '#CF63CF' },
+  { id: 'control', name: '🔁 Control', colour: '#FFAB19' },
+  { id: 'sensing', name: '👀 Sensores', colour: '#5CB1D6' },
+  { id: 'operators', name: '➗ Operadores', colour: '#59C059' },
+  { id: 'physics', name: '🪐 Física', colour: '#FF6680' },
+  { id: 'effects', name: '✨ Efectos', colour: '#0FBDA8' },
+  { id: 'game', name: '🎮 Juego', colour: '#E0533D' },
+];
+
+// --- argumentos -------------------------------------------------------------
+const N = (name, def = 0) => ({ type: 'input_value', name, _shadow: { type: 'math_number', fields: { NUM: def } } });
+const T = (name, def = '') => ({ type: 'input_value', name, _shadow: { type: 'text', fields: { TEXT: def } } });
+const BOOL = (name) => ({ type: 'input_value', name, check: 'Boolean' });
+const D = (name, options) => ({ type: 'field_dropdown', name, options });
+const STMT = (name = 'DO') => ({ type: 'input_statement', name });
+
+// --- helpers de generación ----------------------------------------------------
+const val = (b, g, name, dflt = '0') => g.valueToCode(b, name, Order.NONE) || dflt;
+const num = (b, g, name) => `E.n(${val(b, g, name)})`;
+const str = (b, g, name) => `E.s(${val(b, g, name, '""')})`;
+const bool = (b, g, name) => `!!(${val(b, g, name, 'false')})`;
+const fld = (b, name) => JSON.stringify(String(b.getFieldValue(name) ?? ''));
+const body = (b, g, name = 'DO') => g.statementToCode(b, name);
+const call = (code) => [code, Order.FUNCTION_CALL];
+
+function hat(b, g, eventCode) {
+  const next = b.getNextBlock();
+  const code = next ? g.blockToCode(next) : '';
+  return `E.on(${eventCode}, async (s) => {\n${g.prefixLines(code || '', g.INDENT)}});\n`;
+}
+const loopTail = '  await s.frame();\n';
+
+// --- bloques -----------------------------------------------------------------
+// kind: hat | stmt | cap (sin bloque debajo) | num | str | bool | any
+export const BLOCKS = [
+  // ===== Eventos =====
+  { type: 'ev_flag', cat: 'events', kind: 'hat', msg: 'al hacer clic en ▶️',
+    gen: (b, g) => hat(b, g, '"flag"') },
+  { type: 'ev_key', cat: 'events', kind: 'hat', msg: 'al presionar tecla %1', args: [D('KEY', KEY_OPTIONS)],
+    gen: (b, g) => hat(b, g, JSON.stringify('key:' + b.getFieldValue('KEY'))) },
+  { type: 'ev_tap', cat: 'events', kind: 'hat', msg: 'al tocar este objeto 👆',
+    gen: (b, g) => hat(b, g, '"tap"') },
+  { type: 'ev_stage_tap', cat: 'events', kind: 'hat', msg: 'al tocar el escenario',
+    gen: (b, g) => hat(b, g, '"stagetap"') },
+  { type: 'ev_hit', cat: 'events', kind: 'hat', msg: 'al chocar con %1 💥', args: [D('TARGET', spriteOptions([['el borde', '_edge_']]))],
+    gen: (b, g) => hat(b, g, JSON.stringify('hit:' + b.getFieldValue('TARGET'))) },
+  { type: 'ev_receive', cat: 'events', kind: 'hat', msg: 'al recibir mensaje %1',
+    args: [{ type: 'field_input', name: 'MSG', text: 'mensaje1' }],
+    gen: (b, g) => hat(b, g, JSON.stringify('msg:' + b.getFieldValue('MSG'))) },
+  { type: 'ev_clone_start', cat: 'events', kind: 'hat', msg: 'al comenzar como clon 👯',
+    gen: (b, g) => hat(b, g, '"clone"') },
+  { type: 'ev_broadcast', cat: 'events', kind: 'stmt', msg: 'enviar mensaje %1',
+    args: [{ type: 'field_input', name: 'MSG', text: 'mensaje1' }],
+    gen: (b) => `E.broadcast(${fld(b, 'MSG')});\n` },
+
+  // ===== Movimiento =====
+  { type: 'mo_move', cat: 'motion', kind: 'stmt', msg: 'mover %1 pasos', args: [N('STEPS', 10)],
+    gen: (b, g) => `s.move(${num(b, g, 'STEPS')});\n` },
+  { type: 'mo_turn_right', cat: 'motion', kind: 'stmt', msg: 'girar ↻ %1 grados', args: [N('DEG', 15)],
+    gen: (b, g) => `s.turn(${num(b, g, 'DEG')});\n` },
+  { type: 'mo_turn_left', cat: 'motion', kind: 'stmt', msg: 'girar ↺ %1 grados', args: [N('DEG', 15)],
+    gen: (b, g) => `s.turn(-${num(b, g, 'DEG')});\n` },
+  { type: 'mo_goto', cat: 'motion', kind: 'stmt', msg: 'ir a x: %1 y: %2', args: [N('X', 0), N('Y', 0)],
+    gen: (b, g) => `s.goto(${num(b, g, 'X')}, ${num(b, g, 'Y')});\n` },
+  { type: 'mo_goto_target', cat: 'motion', kind: 'stmt', msg: 'ir a %1',
+    args: [D('TARGET', spriteOptions([['🎲 lugar al azar', '_random_'], ['👆 dedo / mouse', '_pointer_']]))],
+    gen: (b) => `s.gotoTarget(${fld(b, 'TARGET')});\n` },
+  { type: 'mo_glide', cat: 'motion', kind: 'stmt', msg: 'deslizar en %1 seg a x: %2 y: %3', args: [N('SECS', 1), N('X', 0), N('Y', 0)],
+    gen: (b, g) => `await s.glide(${num(b, g, 'SECS')}, ${num(b, g, 'X')}, ${num(b, g, 'Y')});\n` },
+  { type: 'mo_point_dir', cat: 'motion', kind: 'stmt', msg: 'apuntar en dirección %1', args: [N('DIR', 90)],
+    gen: (b, g) => `s.dir = E.wrapDir(${num(b, g, 'DIR')});\n` },
+  { type: 'mo_point_towards', cat: 'motion', kind: 'stmt', msg: 'apuntar hacia %1',
+    args: [D('TARGET', spriteOptions([['👆 dedo / mouse', '_pointer_']]))],
+    gen: (b) => `s.pointTowards(${fld(b, 'TARGET')});\n` },
+  { type: 'mo_change_x', cat: 'motion', kind: 'stmt', msg: 'sumar %1 a x', args: [N('V', 10)],
+    gen: (b, g) => `s.x += ${num(b, g, 'V')};\n` },
+  { type: 'mo_set_x', cat: 'motion', kind: 'stmt', msg: 'fijar x a %1', args: [N('V', 0)],
+    gen: (b, g) => `s.x = ${num(b, g, 'V')};\n` },
+  { type: 'mo_change_y', cat: 'motion', kind: 'stmt', msg: 'sumar %1 a y', args: [N('V', 10)],
+    gen: (b, g) => `s.y += ${num(b, g, 'V')};\n` },
+  { type: 'mo_set_y', cat: 'motion', kind: 'stmt', msg: 'fijar y a %1', args: [N('V', 0)],
+    gen: (b, g) => `s.y = ${num(b, g, 'V')};\n` },
+  { type: 'mo_bounce', cat: 'motion', kind: 'stmt', msg: 'rebotar si toca un borde',
+    gen: () => `s.bounceOnEdge();\n` },
+  { type: 'mo_keep_inside', cat: 'motion', kind: 'stmt', msg: 'no salir del escenario',
+    gen: () => `s.keepInside();\n` },
+  { type: 'mo_rotation', cat: 'motion', kind: 'stmt', msg: 'estilo de giro %1',
+    args: [D('STYLE', [['izquierda-derecha', 'lr'], ['girar todo', 'all'], ['no girar', 'none']])],
+    gen: (b) => `s.setRotation(${fld(b, 'STYLE')});\n` },
+  { type: 'mo_x', cat: 'motion', kind: 'num', msg: 'posición x', gen: () => ['s.x', Order.MEMBER] },
+  { type: 'mo_y', cat: 'motion', kind: 'num', msg: 'posición y', gen: () => ['s.y', Order.MEMBER] },
+  { type: 'mo_dir', cat: 'motion', kind: 'num', msg: 'dirección', gen: () => ['s.dir', Order.MEMBER] },
+
+  // ===== Apariencia =====
+  { type: 'lo_say', cat: 'looks', kind: 'stmt', msg: 'decir %1', args: [T('TEXT', '¡Hola!')],
+    gen: (b, g) => `s.say(${str(b, g, 'TEXT')});\n` },
+  { type: 'lo_say_secs', cat: 'looks', kind: 'stmt', msg: 'decir %1 durante %2 seg', args: [T('TEXT', '¡Hola!'), N('SECS', 2)],
+    gen: (b, g) => `await s.sayFor(${str(b, g, 'TEXT')}, ${num(b, g, 'SECS')});\n` },
+  { type: 'lo_think', cat: 'looks', kind: 'stmt', msg: 'pensar %1', args: [T('TEXT', 'Mmm...')],
+    gen: (b, g) => `s.say(${str(b, g, 'TEXT')}, true);\n` },
+  { type: 'lo_costume_set', cat: 'looks', kind: 'stmt', msg: 'cambiar disfraz a %1', args: [T('EMOJI', '😺')],
+    gen: (b, g) => `s.setCostume(${str(b, g, 'EMOJI')});\n` },
+  { type: 'lo_costume_next', cat: 'looks', kind: 'stmt', msg: 'siguiente disfraz',
+    gen: () => `s.nextCostume();\n` },
+  { type: 'lo_size_change', cat: 'looks', kind: 'stmt', msg: 'cambiar tamaño en %1', args: [N('V', 10)],
+    gen: (b, g) => `s.size = Math.max(5, s.size + ${num(b, g, 'V')});\n` },
+  { type: 'lo_size_set', cat: 'looks', kind: 'stmt', msg: 'fijar tamaño a %1 %', args: [N('V', 100)],
+    gen: (b, g) => `s.size = Math.max(5, ${num(b, g, 'V')});\n` },
+  { type: 'lo_show', cat: 'looks', kind: 'stmt', msg: 'mostrar', gen: () => `s.visible = true;\n` },
+  { type: 'lo_hide', cat: 'looks', kind: 'stmt', msg: 'esconder', gen: () => `s.visible = false;\n` },
+  { type: 'lo_effect', cat: 'looks', kind: 'stmt', msg: 'fijar efecto %1 a %2',
+    args: [D('FX', [['🌈 color', 'color'], ['👻 fantasma', 'ghost'], ['☀️ brillo', 'brightness']]), N('V', 50)],
+    gen: (b, g) => `s.setEffect(${fld(b, 'FX')}, ${num(b, g, 'V')});\n` },
+  { type: 'lo_effect_change', cat: 'looks', kind: 'stmt', msg: 'sumar al efecto %1 %2',
+    args: [D('FX', [['🌈 color', 'color'], ['👻 fantasma', 'ghost'], ['☀️ brillo', 'brightness']]), N('V', 10)],
+    gen: (b, g) => `s.changeEffect(${fld(b, 'FX')}, ${num(b, g, 'V')});\n` },
+  { type: 'lo_clear_effects', cat: 'looks', kind: 'stmt', msg: 'quitar efectos',
+    gen: () => `s.clearEffects();\n` },
+  { type: 'lo_front', cat: 'looks', kind: 'stmt', msg: 'ir al frente', gen: () => `E.toFront(s);\n` },
+  { type: 'lo_back', cat: 'looks', kind: 'stmt', msg: 'ir al fondo', gen: () => `E.toBack(s);\n` },
+  { type: 'lo_bg', cat: 'looks', kind: 'stmt', msg: 'cambiar fondo a %1', args: [D('BG', BACKGROUNDS)],
+    gen: (b) => `E.setBackground(${fld(b, 'BG')});\n` },
+  { type: 'lo_size', cat: 'looks', kind: 'num', msg: 'tamaño', gen: () => ['s.size', Order.MEMBER] },
+
+  // ===== Sonido =====
+  { type: 'so_play', cat: 'sound', kind: 'stmt', msg: 'tocar sonido %1', args: [D('SND', SOUNDS)],
+    gen: (b) => `E.sound(${fld(b, 'SND')});\n` },
+  { type: 'so_note', cat: 'sound', kind: 'stmt', msg: 'tocar nota %1 durante %2 seg', args: [D('NOTE', NOTES), N('SECS', 0.3)],
+    gen: (b, g) => `await s.note(E.n(${fld(b, 'NOTE')}), ${num(b, g, 'SECS')});\n` },
+  { type: 'so_instrument', cat: 'sound', kind: 'stmt', msg: 'instrumento %1',
+    args: [D('INST', [['🎹 piano', 'triangle'], ['🎮 videojuego', 'square'], ['🎻 suave', 'sine'], ['🎸 eléctrico', 'sawtooth']])],
+    gen: (b) => `s.instrument = ${fld(b, 'INST')};\n` },
+  { type: 'so_speak', cat: 'sound', kind: 'stmt', msg: 'hablar en voz alta %1 🗣️', args: [T('TEXT', '¡Hola!')],
+    gen: (b, g) => `E.speak(${str(b, g, 'TEXT')});\n` },
+  { type: 'so_volume', cat: 'sound', kind: 'stmt', msg: 'fijar volumen a %1 %', args: [N('V', 100)],
+    gen: (b, g) => `E.setVolume(${num(b, g, 'V')});\n` },
+
+  // ===== Control =====
+  { type: 'ct_wait', cat: 'control', kind: 'stmt', msg: 'esperar %1 seg', args: [N('SECS', 1)],
+    gen: (b, g) => `await s.wait(${num(b, g, 'SECS')});\n` },
+  { type: 'ct_forever', cat: 'control', kind: 'cap', msg: 'por siempre %1 %2', args: [{ type: 'input_dummy' }, STMT()],
+    gen: (b, g) => `while (true) {\n${body(b, g)}${loopTail}}\n` },
+  { type: 'ct_repeat', cat: 'control', kind: 'stmt', msg: 'repetir %1 veces %2 %3', args: [N('TIMES', 10), { type: 'input_dummy' }, STMT()],
+    gen: (b, g) => `for (let __i = ${num(b, g, 'TIMES')}; __i > 0; __i--) {\n${body(b, g)}${loopTail}}\n` },
+  { type: 'ct_repeat_until', cat: 'control', kind: 'stmt', msg: 'repetir hasta que %1 %2 %3', args: [BOOL('COND'), { type: 'input_dummy' }, STMT()],
+    gen: (b, g) => `while (!(${bool(b, g, 'COND')})) {\n${body(b, g)}${loopTail}}\n` },
+  { type: 'ct_if', cat: 'control', kind: 'stmt', msg: 'si %1 entonces %2 %3', args: [BOOL('COND'), { type: 'input_dummy' }, STMT()],
+    gen: (b, g) => `if (${bool(b, g, 'COND')}) {\n${body(b, g)}}\n` },
+  { type: 'ct_if_else', cat: 'control', kind: 'stmt', msg: 'si %1 entonces %2 %3 si no %4',
+    args: [BOOL('COND'), { type: 'input_dummy' }, STMT(), STMT('ELSE')],
+    gen: (b, g) => `if (${bool(b, g, 'COND')}) {\n${body(b, g)}} else {\n${body(b, g, 'ELSE')}}\n` },
+  { type: 'ct_wait_until', cat: 'control', kind: 'stmt', msg: 'esperar hasta que %1', args: [BOOL('COND')],
+    gen: (b, g) => `while (!(${bool(b, g, 'COND')})) await s.frame();\n` },
+  { type: 'ct_stop_all', cat: 'control', kind: 'cap', msg: 'detener todo 🛑', gen: () => `E.stopAll();\nawait s.frame();\n` },
+  { type: 'ct_stop_script', cat: 'control', kind: 'cap', msg: 'detener este programa', gen: () => `return;\n` },
+  { type: 'ct_clone', cat: 'control', kind: 'stmt', msg: 'crear clon de %1',
+    args: [D('TARGET', spriteOptions([['🪞 mí mismo', '_self_']]))],
+    gen: (b) => `s.clone(${fld(b, 'TARGET')});\n` },
+  { type: 'ct_delete_clone', cat: 'control', kind: 'cap', msg: 'borrar este clon',
+    gen: () => `await s.deleteClone();\n` },
+
+  // ===== Sensores =====
+  { type: 'se_touching', cat: 'sensing', kind: 'bool', msg: '¿tocando %1?',
+    args: [D('TARGET', spriteOptions([['el borde', '_edge_'], ['👆 dedo / mouse', '_pointer_']]))],
+    gen: (b) => call(`s.touching(${fld(b, 'TARGET')})`) },
+  { type: 'se_key', cat: 'sensing', kind: 'bool', msg: '¿tecla %1 presionada?', args: [D('KEY', KEY_OPTIONS)],
+    gen: (b) => call(`E.keyDown(${fld(b, 'KEY')})`) },
+  { type: 'se_pointer_down', cat: 'sensing', kind: 'bool', msg: '¿dedo / mouse presionado?',
+    gen: () => ['E.pointer.down', Order.MEMBER] },
+  { type: 'se_pointer_x', cat: 'sensing', kind: 'num', msg: 'x del dedo / mouse', gen: () => ['E.pointer.x', Order.MEMBER] },
+  { type: 'se_pointer_y', cat: 'sensing', kind: 'num', msg: 'y del dedo / mouse', gen: () => ['E.pointer.y', Order.MEMBER] },
+  { type: 'se_distance', cat: 'sensing', kind: 'num', msg: 'distancia a %1',
+    args: [D('TARGET', spriteOptions([['👆 dedo / mouse', '_pointer_']]))],
+    gen: (b) => call(`s.distanceTo(${fld(b, 'TARGET')})`) },
+  { type: 'se_timer', cat: 'sensing', kind: 'num', msg: '⏱️ cronómetro', gen: () => call('E.timer()') },
+  { type: 'se_reset_timer', cat: 'sensing', kind: 'stmt', msg: 'reiniciar cronómetro', gen: () => `E.resetTimer();\n` },
+  { type: 'se_ask', cat: 'sensing', kind: 'stmt', msg: 'preguntar %1 y esperar', args: [T('Q', '¿Cómo te llamás?')],
+    gen: (b, g) => `await s.ask(${str(b, g, 'Q')});\n` },
+  { type: 'se_answer', cat: 'sensing', kind: 'str', msg: 'respuesta', gen: () => ['E.answer', Order.MEMBER] },
+  { type: 'se_count', cat: 'sensing', kind: 'num', msg: 'cantidad de clones de %1',
+    args: [D('TARGET', spriteOptions())],
+    gen: (b) => call(`E.countOf(${fld(b, 'TARGET')})`) },
+  { type: 'se_tilt', cat: 'sensing', kind: 'num', msg: 'inclinación del dispositivo %1 📱',
+    args: [D('AXIS', [['izquierda-derecha', 'x'], ['adelante-atrás', 'y']])],
+    gen: (b) => call(`E.tilt(${fld(b, 'AXIS')})`) },
+
+  // ===== Operadores =====
+  { type: 'op_math', cat: 'operators', kind: 'num', msg: '%1 %2 %3', inline: true,
+    args: [N('A', 0), D('OP', [['+', 'add'], ['-', 'sub'], ['×', 'mul'], ['÷', 'div'], ['resto', 'mod']]), N('B', 0)],
+    gen: (b, g) => call(`E.math(${fld(b, 'OP')}, ${num(b, g, 'A')}, ${num(b, g, 'B')})`) },
+  { type: 'op_random', cat: 'operators', kind: 'num', msg: 'número al azar entre %1 y %2', inline: true, args: [N('A', 1), N('B', 10)],
+    gen: (b, g) => call(`E.random(${num(b, g, 'A')}, ${num(b, g, 'B')})`) },
+  { type: 'op_compare', cat: 'operators', kind: 'bool', msg: '%1 %2 %3', inline: true,
+    args: [N('A', 0), D('OP', [['<', 'lt'], ['=', 'eq'], ['>', 'gt'], ['≠', 'ne']]), N('B', 50)],
+    gen: (b, g) => call(`E.cmp(${fld(b, 'OP')}, ${val(b, g, 'A', '0')}, ${val(b, g, 'B', '0')})`) },
+  { type: 'op_and', cat: 'operators', kind: 'bool', msg: '%1 y %2', inline: true, args: [BOOL('A'), BOOL('B')],
+    gen: (b, g) => [`(${bool(b, g, 'A')} && ${bool(b, g, 'B')})`, Order.ATOMIC] },
+  { type: 'op_or', cat: 'operators', kind: 'bool', msg: '%1 o %2', inline: true, args: [BOOL('A'), BOOL('B')],
+    gen: (b, g) => [`(${bool(b, g, 'A')} || ${bool(b, g, 'B')})`, Order.ATOMIC] },
+  { type: 'op_not', cat: 'operators', kind: 'bool', msg: 'no %1', inline: true, args: [BOOL('A')],
+    gen: (b, g) => [`(!${bool(b, g, 'A')})`, Order.ATOMIC] },
+  { type: 'op_join', cat: 'operators', kind: 'str', msg: 'unir %1 %2', inline: true, args: [T('A', 'hola '), T('B', 'mundo')],
+    gen: (b, g) => [`(${str(b, g, 'A')} + ${str(b, g, 'B')})`, Order.ATOMIC] },
+  { type: 'op_round', cat: 'operators', kind: 'num', msg: 'redondear %1', inline: true, args: [N('A', 0)],
+    gen: (b, g) => call(`Math.round(${num(b, g, 'A')})`) },
+  { type: 'op_fn', cat: 'operators', kind: 'num', msg: '%1 de %2', inline: true,
+    args: [D('FN', [['valor absoluto', 'abs'], ['raíz cuadrada', 'sqrt'], ['seno', 'sin'], ['coseno', 'cos'], ['piso', 'floor'], ['techo', 'ceil']]), N('A', 9)],
+    gen: (b, g) => call(`E.fn(${fld(b, 'FN')}, ${num(b, g, 'A')})`) },
+  { type: 'op_bool', cat: 'operators', kind: 'bool', msg: '%1', inline: true, args: [D('V', [['verdadero', 'true'], ['falso', 'false']])],
+    gen: (b) => [b.getFieldValue('V') === 'true' ? 'true' : 'false', Order.ATOMIC] },
+
+  // ===== Física =====
+  { type: 'ph_enable', cat: 'physics', kind: 'stmt', msg: 'activar física con gravedad %1', args: [N('G', 1)],
+    gen: (b, g) => `s.enablePhysics(${num(b, g, 'G')});\n` },
+  { type: 'ph_disable', cat: 'physics', kind: 'stmt', msg: 'desactivar física', gen: () => `s.physics = false;\n` },
+  { type: 'ph_jump', cat: 'physics', kind: 'stmt', msg: 'saltar con fuerza %1 🦘', args: [N('F', 15)],
+    gen: (b, g) => `s.jump(${num(b, g, 'F')});\n` },
+  { type: 'ph_set_vel', cat: 'physics', kind: 'stmt', msg: 'fijar velocidad x: %1 y: %2', args: [N('X', 5), N('Y', 0)],
+    gen: (b, g) => `s.vx = ${num(b, g, 'X')}; s.vy = ${num(b, g, 'Y')};\n` },
+  { type: 'ph_set_vx', cat: 'physics', kind: 'stmt', msg: 'fijar velocidad x a %1', args: [N('X', 5)],
+    gen: (b, g) => `s.vx = ${num(b, g, 'X')};\n` },
+  { type: 'ph_change_vel', cat: 'physics', kind: 'stmt', msg: 'empujar x: %1 y: %2', args: [N('X', 1), N('Y', 0)],
+    gen: (b, g) => `s.vx += ${num(b, g, 'X')}; s.vy += ${num(b, g, 'Y')};\n` },
+  { type: 'ph_bounce', cat: 'physics', kind: 'stmt', msg: 'rebote %1 %', args: [N('V', 50)],
+    gen: (b, g) => `s.bounciness = Math.max(0, Math.min(1, ${num(b, g, 'V')} / 100));\n` },
+  { type: 'ph_friction', cat: 'physics', kind: 'stmt', msg: 'fricción %1 %', args: [N('V', 20)],
+    gen: (b, g) => `s.friction = Math.max(0, Math.min(1, ${num(b, g, 'V')} / 100));\n` },
+  { type: 'ph_solid', cat: 'physics', kind: 'stmt', msg: 'ser plataforma sólida %1',
+    args: [D('ON', [['sí', 'true'], ['no', 'false']])],
+    gen: (b) => `s.solid = ${b.getFieldValue('ON') === 'true'};\n` },
+  { type: 'ph_on_ground', cat: 'physics', kind: 'bool', msg: '¿en el suelo?', gen: () => ['s.onGround', Order.MEMBER] },
+  { type: 'ph_vx', cat: 'physics', kind: 'num', msg: 'velocidad x', gen: () => ['s.vx', Order.MEMBER] },
+  { type: 'ph_vy', cat: 'physics', kind: 'num', msg: 'velocidad y', gen: () => ['s.vy', Order.MEMBER] },
+
+  // ===== Efectos =====
+  { type: 'fx_explode', cat: 'effects', kind: 'stmt', msg: 'explosión de partículas %1', args: [T('EMOJI', '✨')],
+    gen: (b, g) => `E.explode(s, ${str(b, g, 'EMOJI')});\n` },
+  { type: 'fx_confetti', cat: 'effects', kind: 'stmt', msg: 'lanzar confeti 🎉', gen: () => `E.confetti();\n` },
+  { type: 'fx_shake', cat: 'effects', kind: 'stmt', msg: 'sacudir pantalla %1', args: [N('V', 10)],
+    gen: (b, g) => `E.shake(${num(b, g, 'V')});\n` },
+  { type: 'fx_trail', cat: 'effects', kind: 'stmt', msg: 'dejar rastro %1 color %2',
+    args: [D('ON', [['sí', 'true'], ['no', 'false']]), D('COLOR', COLORS)],
+    gen: (b) => `s.setTrail(${b.getFieldValue('ON') === 'true'}, ${fld(b, 'COLOR')});\n` },
+  { type: 'fx_trail_width', cat: 'effects', kind: 'stmt', msg: 'grosor del rastro %1', args: [N('V', 4)],
+    gen: (b, g) => `s.trailWidth = Math.max(1, ${num(b, g, 'V')});\n` },
+  { type: 'fx_stamp', cat: 'effects', kind: 'stmt', msg: 'sellar 🖨️', gen: () => `E.stamp(s);\n` },
+  { type: 'fx_clear', cat: 'effects', kind: 'stmt', msg: 'borrar dibujos', gen: () => `E.clearPen();\n` },
+  { type: 'fx_flash', cat: 'effects', kind: 'stmt', msg: 'destello de color %1', args: [D('COLOR', COLORS)],
+    gen: (b) => `E.flash(${fld(b, 'COLOR')});\n` },
+  { type: 'fx_camera', cat: 'effects', kind: 'stmt', msg: 'cámara sigue a este objeto %1',
+    args: [D('ON', [['sí', 'true'], ['no', 'false']])],
+    gen: (b) => `E.follow(${b.getFieldValue('ON') === 'true'} ? s : null);\n` },
+
+  // ===== Juego =====
+  { type: 'gm_score_change', cat: 'game', kind: 'stmt', msg: 'sumar %1 puntos ⭐', args: [N('V', 1)],
+    gen: (b, g) => `E.addScore(${num(b, g, 'V')});\n` },
+  { type: 'gm_score_set', cat: 'game', kind: 'stmt', msg: 'fijar puntos a %1', args: [N('V', 0)],
+    gen: (b, g) => `E.setScore(${num(b, g, 'V')});\n` },
+  { type: 'gm_lives_change', cat: 'game', kind: 'stmt', msg: 'sumar %1 vidas ❤️', args: [N('V', -1)],
+    gen: (b, g) => `E.addLives(${num(b, g, 'V')});\n` },
+  { type: 'gm_lives_set', cat: 'game', kind: 'stmt', msg: 'fijar vidas a %1', args: [N('V', 3)],
+    gen: (b, g) => `E.setLives(${num(b, g, 'V')});\n` },
+  { type: 'gm_score', cat: 'game', kind: 'num', msg: 'puntos', gen: () => call('E.getScore()') },
+  { type: 'gm_lives', cat: 'game', kind: 'num', msg: 'vidas', gen: () => call('E.getLives()') },
+  { type: 'gm_level_set', cat: 'game', kind: 'stmt', msg: 'ir al nivel %1', args: [N('V', 1)],
+    gen: (b, g) => `E.setLevel(${num(b, g, 'V')});\n` },
+  { type: 'gm_level', cat: 'game', kind: 'num', msg: 'nivel', gen: () => call('E.getLevel()') },
+  { type: 'gm_win', cat: 'game', kind: 'cap', msg: '¡ganaste! 🏆', gen: () => `E.win();\nawait s.frame();\n` },
+  { type: 'gm_lose', cat: 'game', kind: 'cap', msg: 'fin del juego 💀', gen: () => `E.lose();\nawait s.frame();\n` },
+  { type: 'gm_controls', cat: 'game', kind: 'stmt', msg: 'controles táctiles %1',
+    args: [D('MODE', [['🕹️ flechas + botones', 'pad'], ['⬅️➡️ solo izquierda/derecha', 'lr'], ['🚫 ninguno', 'none']])],
+    gen: (b) => `E.setControls(${fld(b, 'MODE')});\n` },
+  { type: 'gm_message', cat: 'game', kind: 'stmt', msg: 'mostrar cartel %1 durante %2 seg', args: [T('TEXT', '¡Nivel 2!'), N('SECS', 2)],
+    gen: (b, g) => `E.banner(${str(b, g, 'TEXT')}, ${num(b, g, 'SECS')});\n` },
+];
+
+// Generadores para los bloques estándar de variables: todas son globales (V["nombre"]).
+export const VARIABLE_GENERATORS = {
+  variables_get: (b) => [`V[${JSON.stringify(b.getField('VAR').getText())}]`, Order.MEMBER],
+  variables_set: (b, g) =>
+    `V[${JSON.stringify(b.getField('VAR').getText())}] = ${val(b, g, 'VALUE', '0')};\n`,
+  math_change: (b, g) => {
+    const k = JSON.stringify(b.getField('VAR').getText());
+    return `V[${k}] = E.n(V[${k}]) + ${num(b, g, 'DELTA')};\n`;
+  },
+};

@@ -1,0 +1,826 @@
+// Motor de ejecución: escenario, objetos, hilos (programas), física, partículas.
+import { getBackground, W, H, EMOJI_FONT } from './backgrounds.js';
+import { playSound, playNote, speak, setVolume, audioUnlock, stopSpeech } from './audio.js';
+
+const STOP = Object.freeze({ __stop: true });
+const MAX_CLONES = 300;
+const BASE_FONT = 56;
+const RAINBOW = ['#ff4d4d', '#ff9f1a', '#ffd93d', '#2ecc71', '#3d8bff', '#9b59ff'];
+
+const fmt = (v) => {
+  if (typeof v === 'number') return Number.isInteger(v) ? String(v) : String(+v.toFixed(2));
+  if (v === true) return 'verdadero';
+  if (v === false) return 'falso';
+  return v == null ? '' : String(v);
+};
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const wrapDir = (d) => {
+  let r = ((((d + 180) % 360) + 360) % 360) - 180;
+  if (r === -180) r = 180;
+  return r;
+};
+
+class Sprite {
+  constructor(engine, data, { isClone = false, templateId = data.id } = {}) {
+    this.E = engine;
+    this.templateId = templateId;
+    this.name = data.name;
+    this.isClone = isClone;
+    this.run = engine.runId;
+    this.costumes = [...(data.costumes?.length ? data.costumes : ['❓'])];
+    this.costume = data.costume || 0;
+    this._x = data.x || 0;
+    this._y = data.y || 0;
+    this.dir = data.dir ?? 90;
+    this.size = data.size ?? 100;
+    this.visible = data.visible ?? true;
+    this.rotation = data.rotation || 'lr';
+    this.effects = { color: 0, ghost: 0, brightness: 0, ...(data.effects || {}) };
+    this.sayText = ''; this.sayThink = false;
+    this.vx = data.vx || 0; this.vy = data.vy || 0;
+    this.physics = data.physics || false; this.gravity = data.gravity ?? 1;
+    this.bounciness = data.bounciness ?? 0; this.friction = data.friction ?? 0.2;
+    this.solid = data.solid || false; this.onGround = false;
+    this.trail = false; this.trailColor = '#3d8bff'; this.trailWidth = data.trailWidth || 4;
+    this.instrument = data.instrument || 'triangle';
+    this.deleted = false;
+    this.running = new Set();
+    this.hitState = new Map();
+  }
+
+  get x() { return this._x; }
+  set x(v) { const o = this._x; this._x = Number.isFinite(v) ? v : 0; if (this.trail) this.E.penLine(this, o, this._y); }
+  get y() { return this._y; }
+  set y(v) { const o = this._y; this._y = Number.isFinite(v) ? v : 0; if (this.trail) this.E.penLine(this, this._x, o); }
+  setPos(x, y) {
+    const ox = this._x, oy = this._y;
+    this._x = Number.isFinite(x) ? x : 0; this._y = Number.isFinite(y) ? y : 0;
+    if (this.trail) this.E.penLine(this, ox, oy);
+  }
+
+  get half() { return (BASE_FONT * this.size) / 100 * 0.42; }
+  bbox() {
+    const h = this.half;
+    return { l: this._x - h, r: this._x + h, b: this._y - h, t: this._y + h };
+  }
+
+  // --- tiempo ---
+  frame() {
+    if (this.deleted || this.run !== this.E.runId) return Promise.reject(STOP);
+    return new Promise((res, rej) => this.E.waiters.push({ res, rej, s: this }));
+  }
+  async wait(secs) {
+    const end = performance.now() + Math.max(0, secs) * 1000;
+    do { await this.frame(); } while (performance.now() < end);
+  }
+
+  // --- movimiento ---
+  move(n) {
+    const r = ((90 - this.dir) * Math.PI) / 180;
+    this.setPos(this._x + n * Math.cos(r), this._y + n * Math.sin(r));
+  }
+  turn(d) { this.dir = wrapDir(this.dir + d); }
+  goto(x, y) { this.setPos(x, y); }
+  gotoTarget(t) {
+    const p = this.E.targetPos(t, this);
+    if (p) this.setPos(p.x, p.y);
+  }
+  async glide(secs, x, y) {
+    const sx = this._x, sy = this._y, t0 = performance.now(), dur = Math.max(0.01, secs) * 1000;
+    for (;;) {
+      const k = Math.min(1, (performance.now() - t0) / dur);
+      this.setPos(sx + (x - sx) * k, sy + (y - sy) * k);
+      if (k >= 1) break;
+      await this.frame();
+    }
+  }
+  pointTowards(t) {
+    const p = this.E.targetPos(t, this);
+    if (!p) return;
+    const dx = p.x - this._x, dy = p.y - this._y;
+    if (dx || dy) this.dir = wrapDir(90 - (Math.atan2(dy, dx) * 180) / Math.PI);
+  }
+  bounceOnEdge() {
+    const { minX, maxX, minY, maxY } = this.E.world, h = this.half;
+    let { dir } = this;
+    if (this._x - h < minX) { this._x = minX + h; dir = -dir; }
+    if (this._x + h > maxX) { this._x = maxX - h; dir = -dir; }
+    if (this._y - h < minY) { this._y = minY + h; dir = 180 - dir; }
+    if (this._y + h > maxY) { this._y = maxY - h; dir = 180 - dir; }
+    this.dir = wrapDir(dir);
+  }
+  keepInside() {
+    const { minX, maxX, minY, maxY } = this.E.world, h = this.half;
+    this.setPos(clamp(this._x, minX + h, maxX - h), clamp(this._y, minY + h, maxY - h));
+  }
+  setRotation(s) { this.rotation = ['lr', 'all', 'none'].includes(s) ? s : 'lr'; }
+
+  // --- apariencia ---
+  say(text, think = false) { this.sayText = fmt(text).slice(0, 140); this.sayThink = think; }
+  async sayFor(text, secs) { this.say(text); await this.wait(secs); this.say(''); }
+  setCostume(e) {
+    const v = fmt(e).trim();
+    if (!v) return;
+    const i = this.costumes.indexOf(v);
+    if (i >= 0) this.costume = i;
+    else if (/^\d+$/.test(v) && this.costumes[+v - 1]) this.costume = +v - 1;
+    else { this.costumes.push(v); this.costume = this.costumes.length - 1; }
+  }
+  nextCostume() { this.costume = (this.costume + 1) % this.costumes.length; }
+  setEffect(fx, v) { if (fx in this.effects) this.effects[fx] = fx === 'ghost' ? clamp(v, 0, 100) : v; }
+  changeEffect(fx, v) { if (fx in this.effects) this.setEffect(fx, this.effects[fx] + v); }
+  clearEffects() { this.effects = { color: 0, ghost: 0, brightness: 0 }; }
+
+  // --- sonido ---
+  async note(midi, secs) { playNote(midi, secs, this.instrument); await this.wait(secs); }
+
+  // --- sensores ---
+  touching(t) {
+    if (!this.visible) return false;
+    const a = this.bbox();
+    if (t === '_edge_') {
+      const w = this.E.world;
+      return a.l <= w.minX || a.r >= w.maxX || a.b <= w.minY || a.t >= w.maxY;
+    }
+    if (t === '_pointer_') {
+      const p = this.E.pointer;
+      return p.x >= a.l && p.x <= a.r && p.y >= a.b && p.y <= a.t;
+    }
+    for (const o of this.E.sprites) {
+      if (o === this || o.templateId !== t || !o.visible || o.deleted) continue;
+      const b = o.bbox();
+      // un poquito de margen para que el choque se sienta "justo"
+      const m = 0.8;
+      if (a.l * m + a.r * (1 - m) <= b.r && a.r * m + a.l * (1 - m) >= b.l &&
+          a.b * m + a.t * (1 - m) <= b.t && a.t * m + a.b * (1 - m) >= b.b) return true;
+    }
+    return false;
+  }
+  distanceTo(t) {
+    const p = this.E.targetPos(t, this);
+    return p ? Math.hypot(p.x - this._x, p.y - this._y) : 0;
+  }
+  async ask(q) {
+    this.say(q);
+    let done = false;
+    this.E.ask(q).then((ans) => { this.E.answer = ans; done = true; });
+    while (!done) await this.frame();
+    this.say('');
+  }
+
+  // --- clones ---
+  clone(target) {
+    const src = target === '_self_' ? this : this.E.sprites.find((s) => s.templateId === target && !s.isClone);
+    if (src) this.E.makeClone(src);
+  }
+  async deleteClone() {
+    if (!this.isClone) return;
+    this.E.removeSprite(this);
+    throw STOP;
+  }
+
+  // --- física ---
+  enablePhysics(g) { this.physics = true; this.gravity = g; }
+  jump(f) {
+    if (!this.physics) this.enablePhysics(1);
+    if (this.onGround) { this.vy = f; this.onGround = false; }
+  }
+
+  // --- rastro ---
+  setTrail(on, color) { this.trail = on; this.trailColor = color; }
+}
+
+export class Engine {
+  constructor(canvas, cb = {}) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.cb = cb;
+    this.runId = 0;
+    this.running = false;
+    this.sprites = [];
+    this.waiters = [];
+    this.handlers = new Map(); // templateId -> Map(event -> [fn])
+    this.vars = {};
+    this.pointer = { x: 0, y: 0, down: false };
+    this.keys = new Set();
+    this.particles = [];
+    this.pen = document.createElement('canvas');
+    this.pen.width = W * 2; this.pen.height = H * 2;
+    this.penCtx = this.pen.getContext('2d');
+    this.selectedId = null;
+    this.editable = true;
+    this.tiltXY = { x: 0, y: 0 };
+    this.resetWorldState();
+    this._raf = requestAnimationFrame(this.tick);
+    this._bindPointer();
+  }
+
+  resetWorldState() {
+    this.background = this.project?.background || 'cielo';
+    this.score = 0; this.lives = 3; this.level = 1;
+    this.hud = { score: false, lives: false, level: false };
+    this.banner = null; this.flashColor = null; this.flashUntil = 0;
+    this.shakeMag = 0;
+    this.cam = { x: 0, y: 0 }; this.followed = null;
+    this.world = { minX: -W / 2, maxX: W / 2, minY: -H / 2, maxY: H / 2 };
+    this.timerStart = performance.now();
+    this.answer = '';
+    this.particles = [];
+    this.penCtx.clearRect(0, 0, this.pen.width, this.pen.height);
+  }
+
+  // ---------- proyecto ----------
+  setProject(project) {
+    this.project = project;
+    if (!this.running && !this.halted) this.buildFromDesign();
+  }
+
+  buildFromDesign() {
+    const p = this.project;
+    if (!p) return;
+    this.sprites = p.sprites.map((d) => new Sprite(this, d));
+    this.background = p.background || 'cielo';
+    this.vars = Object.fromEntries((p.variables || []).map((v) => [v, 0]));
+  }
+
+  // ---------- ejecución ----------
+  start(codes) {
+    audioUnlock();
+    this.stopThreads();
+    this.halted = false;
+    this.resetWorldState();
+    this.buildFromDesign();
+    this.handlers = new Map();
+    this.controls = this.project?.controls || 'auto';
+    const usesTilt = Object.values(codes).some((c) => c.includes('E.tilt('));
+    if (usesTilt) this.enableTilt();
+
+    for (const [tid, code] of Object.entries(codes)) {
+      const evs = new Map();
+      this.handlers.set(tid, evs);
+      const E = Object.create(this.api);
+      E.on = (ev, fn) => { if (!evs.has(ev)) evs.set(ev, []); evs.get(ev).push(fn); };
+      try {
+        // eslint-disable-next-line no-new-func
+        new Function('E', 'V', '"use strict";\n' + code)(E, this.vars);
+      } catch (e) {
+        this.cb.onError?.(`Error en ${this.project.sprites.find((s) => s.id === tid)?.name}: ${e.message}`);
+      }
+    }
+    this.running = true;
+    this.cb.onRunChange?.(true);
+    this.cb.onControls?.(this.controls);
+    this.fire('flag', (s) => !s.isClone);
+  }
+
+  stopThreads() {
+    this.runId++;
+    const w = this.waiters;
+    this.waiters = [];
+    for (const x of w) x.rej(STOP);
+    stopSpeech();
+  }
+
+  /** Detiene los programas pero deja todo como quedó (fin del juego, "detener todo"). */
+  halt() {
+    this.stopThreads();
+    this.running = false;
+    this.halted = true;
+    this.cb.onRunChange?.(false);
+  }
+
+  /** Botón ■: detiene y vuelve al diseño original. */
+  stop() {
+    this.stopThreads();
+    this.running = false;
+    this.halted = false;
+    this.resetWorldState();
+    this.buildFromDesign();
+    this.cb.onRunChange?.(false);
+    this.cb.onControls?.('none');
+  }
+
+  fire(event, filter = () => true, only = null) {
+    const list = only ? [only] : [...this.sprites];
+    for (const s of list) {
+      if (s.deleted || !filter(s)) continue;
+      const fns = this.handlers.get(s.templateId)?.get(event);
+      if (!fns) continue;
+      for (const fn of fns) this.runThread(fn, s);
+    }
+  }
+
+  runThread(fn, s) {
+    if (s.running.has(fn)) return; // ya está corriendo: no lo dupliquemos
+    s.running.add(fn);
+    Promise.resolve()
+      .then(() => fn(s))
+      .catch((e) => {
+        if (e !== STOP) {
+          console.error(e);
+          this.cb.onError?.(`${s.name}: ${e.message}`);
+        }
+      })
+      .finally(() => s.running.delete(fn));
+  }
+
+  makeClone(src) {
+    if (this.sprites.filter((s) => s.isClone).length >= MAX_CLONES) return;
+    const c = new Sprite(this, {
+      ...src, id: src.templateId, x: src.x, y: src.y, costumes: src.costumes,
+      effects: { ...src.effects },
+    }, { isClone: true, templateId: src.templateId });
+    const i = this.sprites.indexOf(src);
+    this.sprites.splice(i < 0 ? this.sprites.length : i, 0, c);
+    this.fire('clone', () => true, c);
+  }
+
+  removeSprite(s) {
+    s.deleted = true;
+    const i = this.sprites.indexOf(s);
+    if (i >= 0) this.sprites.splice(i, 1);
+    if (this.followed === s) this.followed = null;
+  }
+
+  targetPos(t, self) {
+    if (t === '_pointer_') return this.pointer;
+    if (t === '_random_') {
+      const w = this.world;
+      return { x: Math.round(w.minX + Math.random() * (w.maxX - w.minX)), y: Math.round(w.minY + Math.random() * (w.maxY - w.minY)) };
+    }
+    const o = this.sprites.find((s) => s.templateId === t && !s.isClone && s !== self) ||
+      this.sprites.find((s) => s.templateId === t && s !== self);
+    return o ? { x: o.x, y: o.y } : null;
+  }
+
+  // ---------- entrada ----------
+  setKey(key, down) {
+    if (down) {
+      if (this.keys.has(key)) return;
+      this.keys.add(key);
+      if (this.running) { this.fire('key:' + key); this.fire('key:any'); }
+    } else this.keys.delete(key);
+  }
+
+  enableTilt() {
+    const listen = () => {
+      if (this._tiltOn) return;
+      this._tiltOn = true;
+      window.addEventListener('deviceorientation', (e) => {
+        this.tiltXY = { x: clamp(e.gamma || 0, -90, 90), y: clamp(e.beta || 0, -180, 180) };
+      });
+    };
+    const D = window.DeviceOrientationEvent;
+    if (D && typeof D.requestPermission === 'function') D.requestPermission().then((r) => r === 'granted' && listen()).catch(() => {});
+    else listen();
+  }
+
+  toStage(ev) {
+    const r = this.canvas.getBoundingClientRect();
+    return {
+      x: ((ev.clientX - r.left) / r.width) * W - W / 2 + this.cam.x,
+      y: H / 2 - ((ev.clientY - r.top) / r.height) * H + this.cam.y,
+    };
+  }
+
+  spriteAt(p) {
+    for (let i = this.sprites.length - 1; i >= 0; i--) {
+      const s = this.sprites[i];
+      if (!s.visible) continue;
+      const b = s.bbox();
+      if (p.x >= b.l && p.x <= b.r && p.y >= b.b && p.y <= b.t) return s;
+    }
+    return null;
+  }
+
+  _bindPointer() {
+    const c = this.canvas;
+    c.style.touchAction = 'none';
+    let drag = null;
+    this._onDown = (ev) => {
+      audioUnlock();
+      const p = this.toStage(ev);
+      Object.assign(this.pointer, p, { down: true });
+      const s = this.spriteAt(p);
+      if (this.running) {
+        if (s) this.fire('tap', () => true, s);
+        else this.fire('stagetap');
+      } else if (s && this.editable && !this.halted) {
+        drag = { s, dx: s.x - p.x, dy: s.y - p.y };
+        c.setPointerCapture?.(ev.pointerId);
+        this.cb.onSelect?.(s.templateId);
+      }
+    };
+    this._onMove = (ev) => {
+      const p = this.toStage(ev);
+      this.pointer.x = p.x; this.pointer.y = p.y;
+      if (drag) {
+        drag.s.setPos(Math.round(clamp(p.x + drag.dx, -W / 2, W / 2)), Math.round(clamp(p.y + drag.dy, -H / 2, H / 2)));
+      }
+    };
+    this._onUp = () => {
+      this.pointer.down = false;
+      if (drag) {
+        this.cb.onSpriteMoved?.(drag.s.templateId, drag.s.x, drag.s.y);
+        drag = null;
+      }
+    };
+    c.addEventListener('pointerdown', this._onDown);
+    c.addEventListener('pointermove', this._onMove);
+    window.addEventListener('pointerup', this._onUp);
+    window.addEventListener('pointercancel', this._onUp);
+  }
+
+  destroy() {
+    this.stopThreads();
+    cancelAnimationFrame(this._raf);
+    this.canvas.removeEventListener('pointerdown', this._onDown);
+    this.canvas.removeEventListener('pointermove', this._onMove);
+    window.removeEventListener('pointerup', this._onUp);
+    window.removeEventListener('pointercancel', this._onUp);
+  }
+
+  // ---------- efectos ----------
+  penLine(s, ox, oy) {
+    const c = this.penCtx;
+    c.save();
+    c.scale(2, 2);
+    c.strokeStyle = s.trailColor === 'rainbow' ? RAINBOW[Math.floor(performance.now() / 120) % RAINBOW.length] : s.trailColor;
+    c.lineWidth = s.trailWidth;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(ox + W / 2, H / 2 - oy);
+    c.lineTo(s.x + W / 2, H / 2 - s.y);
+    c.stroke();
+    c.restore();
+  }
+
+  explode(s, emoji, n = 18) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, v = 2 + Math.random() * 5;
+      this.particles.push({ x: s.x, y: s.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, decay: 0.02 + Math.random() * 0.02,
+        emoji: fmt(emoji) || '✨', size: 14 + Math.random() * 14, g: 0.08 });
+    }
+  }
+
+  confetti() {
+    for (let i = 0; i < 90; i++) {
+      this.particles.push({ x: this.cam.x + (Math.random() - 0.5) * W, y: this.cam.y + H / 2 + Math.random() * 60,
+        vx: (Math.random() - 0.5) * 3, vy: -Math.random() * 2, life: 1, decay: 0.004 + Math.random() * 0.004,
+        color: RAINBOW[i % RAINBOW.length], size: 5 + Math.random() * 5, g: 0.05, spin: Math.random() * 6 });
+    }
+  }
+
+  get api() {
+    if (this._api) return this._api;
+    const E = this;
+    this._api = {
+      n: (x) => { const v = typeof x === 'boolean' ? +x : Number(x); return Number.isFinite(v) ? v : 0; },
+      s: (x) => fmt(x),
+      wrapDir,
+      math: (op, a, b) => ({ add: a + b, sub: a - b, mul: a * b, div: b === 0 ? 0 : a / b, mod: b === 0 ? 0 : ((a % b) + b) % b }[op] ?? 0),
+      random: (a, b) => {
+        const lo = Math.min(a, b), hi = Math.max(a, b);
+        return Number.isInteger(lo) && Number.isInteger(hi) ? lo + Math.floor(Math.random() * (hi - lo + 1)) : lo + Math.random() * (hi - lo);
+      },
+      cmp: (op, a, b) => {
+        const na = Number(a), nb = Number(b);
+        const numeric = a !== '' && b !== '' && Number.isFinite(na) && Number.isFinite(nb);
+        const x = numeric ? na : String(a).toLowerCase(), y = numeric ? nb : String(b).toLowerCase();
+        return { lt: x < y, gt: x > y, eq: x === y, ne: x !== y }[op] ?? false;
+      },
+      fn: (f, a) => ({ abs: Math.abs(a), sqrt: Math.sqrt(Math.max(0, a)), sin: +Math.sin((a * Math.PI) / 180).toFixed(10),
+        cos: +Math.cos((a * Math.PI) / 180).toFixed(10), floor: Math.floor(a), ceil: Math.ceil(a) }[f] ?? 0),
+      broadcast: (m) => E.fire('msg:' + m),
+      toFront: (s) => { E.sprites.splice(E.sprites.indexOf(s), 1); E.sprites.push(s); },
+      toBack: (s) => { E.sprites.splice(E.sprites.indexOf(s), 1); E.sprites.unshift(s); },
+      setBackground: (b) => { E.background = b; },
+      sound: (n) => playSound(n),
+      speak: (t) => speak(fmt(t)),
+      setVolume: (v) => setVolume(v),
+      stopAll: () => E.halt(),
+      keyDown: (k) => (k === 'any' ? E.keys.size > 0 : E.keys.has(k)),
+      get pointer() { return E.pointer; },
+      timer: () => +((performance.now() - E.timerStart) / 1000).toFixed(2),
+      resetTimer: () => { E.timerStart = performance.now(); },
+      get answer() { return E.answer; },
+      countOf: (t) => E.sprites.filter((s) => s.templateId === t && s.isClone).length,
+      tilt: (axis) => Math.round(E.tiltXY[axis] || 0),
+      explode: (s, e) => E.explode(s, e),
+      confetti: () => E.confetti(),
+      shake: (m) => { E.shakeMag = Math.max(E.shakeMag, clamp(m, 0, 40)); },
+      stamp: (s) => E.drawSprite(E.penCtx, s, true),
+      clearPen: () => E.penCtx.clearRect(0, 0, E.pen.width, E.pen.height),
+      flash: (c) => { E.flashColor = c === 'rainbow' ? RAINBOW[Math.floor(Math.random() * RAINBOW.length)] : c; E.flashUntil = performance.now() + 250; },
+      follow: (s) => {
+        E.followed = s;
+        E.world = s ? { minX: -2000, maxX: 2000, minY: -H / 2, maxY: 1000 } : { minX: -W / 2, maxX: W / 2, minY: -H / 2, maxY: H / 2 };
+      },
+      addScore: (v) => { E.score += v; E.hud.score = true; },
+      setScore: (v) => { E.score = v; E.hud.score = true; },
+      getScore: () => E.score,
+      addLives: (v) => { E.lives += v; E.hud.lives = true; },
+      setLives: (v) => { E.lives = v; E.hud.lives = true; },
+      getLives: () => E.lives,
+      setLevel: (v) => { E.level = v; E.hud.level = true; },
+      getLevel: () => E.level,
+      win: () => { E.banner = { text: '¡GANASTE! 🏆', color: '#ffd93d', until: Infinity }; E.confetti(); playSound('ganar'); E.halt(); },
+      lose: () => { E.banner = { text: '💀 FIN DEL JUEGO', color: '#ff6b6b', until: Infinity }; playSound('perder'); E.halt(); },
+      setControls: (m) => { E.controls = m; E.cb.onControls?.(m); },
+      banner: (t, secs) => { E.banner = { text: fmt(t), color: '#fff', until: performance.now() + secs * 1000 }; },
+    };
+    return this._api;
+  }
+
+  ask(q) {
+    return this.cb.onAsk ? this.cb.onAsk(fmt(q)) : Promise.resolve(window.prompt(fmt(q)) || '');
+  }
+
+  // ---------- bucle principal ----------
+  tick = () => {
+    this._raf = requestAnimationFrame(this.tick);
+    if (this.running) {
+      this.stepPhysics();
+      this.checkHits();
+    }
+    this.stepParticles();
+    this.updateCamera();
+    this.render();
+    if (this.running) {
+      const w = this.waiters;
+      this.waiters = [];
+      for (const x of w) (x.s.deleted ? x.rej(STOP) : x.res());
+    }
+  };
+
+  updateCamera() {
+    if (this.followed && !this.followed.deleted) {
+      const w = this.world;
+      const tx = clamp(this.followed.x, w.minX + W / 2, w.maxX - W / 2);
+      const ty = clamp(this.followed.y, w.minY + H / 2, w.maxY - H / 2);
+      this.cam.x += (tx - this.cam.x) * 0.15;
+      this.cam.y += (ty - this.cam.y) * 0.15;
+    } else if (!this.running) {
+      this.cam.x = 0; this.cam.y = 0;
+    }
+  }
+
+  stepPhysics() {
+    const w = this.world;
+    const solids = this.sprites.filter((s) => s.solid && s.visible && !s.deleted);
+    for (const s of this.sprites) {
+      if (!s.physics || s.deleted) continue;
+      const h = s.half;
+      const prevBottom = s.y - h;
+      s.vy = clamp(s.vy - s.gravity, -40, 40);
+      s.vx = clamp(s.vx, -40, 40);
+      let nx = s.x + s.vx;
+      let ny = s.y + s.vy;
+      s.onGround = false;
+      if (ny - h <= w.minY) {
+        ny = w.minY + h;
+        s.vy = Math.abs(s.vy) > 2.5 ? -s.vy * s.bounciness : 0;
+        s.onGround = true;
+      }
+      if (ny + h >= w.maxY) { ny = w.maxY - h; s.vy = -Math.abs(s.vy) * s.bounciness; }
+      if (nx - h <= w.minX) { nx = w.minX + h; s.vx = Math.abs(s.vx) * s.bounciness; }
+      if (nx + h >= w.maxX) { nx = w.maxX - h; s.vx = -Math.abs(s.vx) * s.bounciness; }
+      for (const p of solids) {
+        if (p === s) continue;
+        const pb = p.bbox();
+        const overlapX = nx + h * 0.7 > pb.l && nx - h * 0.7 < pb.r;
+        if (!overlapX) continue;
+        // aterrizar arriba de la plataforma
+        if (s.vy <= 0 && prevBottom >= pb.t - 1 && ny - h <= pb.t) {
+          ny = pb.t + h;
+          s.vy = Math.abs(s.vy) > 2.5 ? -s.vy * s.bounciness : 0;
+          s.onGround = true;
+          if (p.vx && !p.physics) nx += p.vx; // plataformas que se mueven
+        } else if (s.vy > 0 && s.y + h <= pb.b + 1 && ny + h >= pb.b) {
+          // golpe de cabeza
+          ny = pb.b - h;
+          s.vy = 0;
+        }
+      }
+      if (s.onGround) s.vx *= 1 - s.friction;
+      if (Math.abs(s.vx) < 0.05) s.vx = 0;
+      s.setPos(nx, ny);
+    }
+    // objetos "sólidos" sin física que tienen velocidad se mueven igual
+    for (const s of this.sprites) if (!s.physics && (s.vx || s.vy)) s.setPos(s.x + s.vx, s.y + s.vy);
+  }
+
+  checkHits() {
+    for (const s of [...this.sprites]) {
+      if (s.deleted) continue;
+      const evs = this.handlers.get(s.templateId);
+      if (!evs) continue;
+      for (const ev of evs.keys()) {
+        if (!ev.startsWith('hit:')) continue;
+        const t = ev.slice(4);
+        const now = s.touching(t);
+        const before = s.hitState.get(t) || false;
+        s.hitState.set(t, now);
+        if (now && !before) this.fire(ev, () => true, s);
+      }
+    }
+  }
+
+  stepParticles() {
+    for (const p of this.particles) {
+      p.vy -= p.g; p.x += p.vx; p.y += p.vy; p.life -= p.decay;
+    }
+    this.particles = this.particles.filter((p) => p.life > 0);
+    if (this.particles.length > 1500) this.particles.splice(0, this.particles.length - 1500);
+  }
+
+  // ---------- dibujo ----------
+  drawSprite(c, s, onPen = false) {
+    const fs = (BASE_FONT * s.size) / 100;
+    c.save();
+    if (onPen) c.setTransform(2, 0, 0, 2, 0, 0);
+    c.translate(W / 2 + s.x, H / 2 - s.y);
+    if (s.rotation === 'all') c.rotate(((s.dir - 90) * Math.PI) / 180);
+    else if (s.rotation === 'lr' && s.dir < 0) c.scale(-1, 1);
+    c.globalAlpha = 1 - clamp(s.effects.ghost, 0, 100) / 100;
+    const f = [];
+    if (s.effects.color) f.push(`hue-rotate(${(s.effects.color * 3.6) % 360}deg)`);
+    if (s.effects.brightness) f.push(`brightness(${clamp(100 + s.effects.brightness, 0, 300)}%)`);
+    if (f.length) c.filter = f.join(' ');
+    c.font = `${fs}px ${EMOJI_FONT}`;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillStyle = '#222';
+    c.fillText(s.costumes[s.costume] ?? '❓', 0, fs * 0.06);
+    c.restore();
+  }
+
+  drawBubble(c, s) {
+    const text = s.sayText;
+    c.save();
+    c.font = 'bold 14px Nunito, system-ui, sans-serif';
+    const words = text.split(' ');
+    const lines = [];
+    let line = '';
+    for (const wd of words) {
+      const t = line ? line + ' ' + wd : wd;
+      if (c.measureText(t).width > 150 && line) { lines.push(line); line = wd; } else line = t;
+    }
+    lines.push(line);
+    const bw = Math.max(40, ...lines.map((l) => c.measureText(l).width)) + 20;
+    const bh = lines.length * 18 + 14;
+    let bx = W / 2 + s.x + s.half * 0.6;
+    let by = H / 2 - s.y - s.half - bh - 6;
+    bx = clamp(bx, this.cam.x + 4, this.cam.x + W - bw - 4);
+    by = Math.max(4 - this.cam.y, by);
+    c.fillStyle = '#fff';
+    c.strokeStyle = '#b8bed6';
+    c.lineWidth = 2;
+    c.beginPath();
+    c.roundRect(bx, by, bw, bh, 12);
+    c.fill(); c.stroke();
+    if (!s.sayThink) {
+      c.beginPath();
+      c.moveTo(bx + 12, by + bh - 1); c.lineTo(bx + 4, by + bh + 10); c.lineTo(bx + 24, by + bh - 1);
+      c.fill();
+    } else {
+      c.beginPath(); c.arc(bx + 8, by + bh + 8, 4, 0, Math.PI * 2); c.fill(); c.stroke();
+    }
+    c.fillStyle = '#333';
+    c.textBaseline = 'top';
+    lines.forEach((l, i) => c.fillText(l, bx + 10, by + 8 + i * 18));
+    c.restore();
+  }
+
+  render() {
+    const cv = this.canvas;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    const cw = Math.round(cv.clientWidth * dpr), ch = Math.round(cv.clientHeight * dpr);
+    if (!cw || !ch) return;
+    if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
+    const c = this.ctx;
+    const k = cw / W;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, cw, ch);
+    c.setTransform(k, 0, 0, k, 0, 0);
+
+    // fondo (con desplazamiento tipo "parallax" si la cámara se mueve)
+    const bg = getBackground(this.background);
+    if (this.cam.x || this.cam.y) {
+      const ox = ((-this.cam.x * 0.5) % W + W) % W;
+      c.drawImage(bg, ox - W, 0, W, H);
+      c.drawImage(bg, ox, 0, W, H);
+    } else c.drawImage(bg, 0, 0, W, H);
+
+    c.save();
+    let sx = 0, sy = 0;
+    if (this.shakeMag > 0.3) {
+      sx = (Math.random() - 0.5) * this.shakeMag; sy = (Math.random() - 0.5) * this.shakeMag;
+      this.shakeMag *= 0.88;
+    } else this.shakeMag = 0;
+    c.translate(-this.cam.x + sx, this.cam.y + sy);
+    c.drawImage(this.pen, 0, 0, W, H);
+    for (const s of this.sprites) if (s.visible) this.drawSprite(c, s);
+
+    // selección en modo edición
+    if (!this.running && !this.halted && this.selectedId) {
+      const s = this.sprites.find((x) => x.templateId === this.selectedId);
+      if (s) {
+        const h = s.half + 6;
+        c.strokeStyle = 'rgba(77,97,255,0.8)';
+        c.setLineDash([6, 4]);
+        c.lineWidth = 2;
+        c.beginPath();
+        c.roundRect(W / 2 + s.x - h, H / 2 - s.y - h, h * 2, h * 2, 10);
+        c.stroke();
+        c.setLineDash([]);
+      }
+    }
+
+    for (const p of this.particles) {
+      c.globalAlpha = clamp(p.life, 0, 1);
+      if (p.emoji) {
+        c.font = `${p.size}px ${EMOJI_FONT}`;
+        c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.fillText(p.emoji, W / 2 + p.x, H / 2 - p.y);
+      } else {
+        c.fillStyle = p.color;
+        c.save();
+        c.translate(W / 2 + p.x, H / 2 - p.y);
+        c.rotate(p.life * (p.spin || 0));
+        c.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2);
+        c.restore();
+      }
+    }
+    c.globalAlpha = 1;
+    for (const s of this.sprites) if (s.visible && s.sayText) this.drawBubble(c, s);
+    c.restore();
+
+    // HUD
+    this.drawHud(c);
+
+    if (this.flashColor && performance.now() < this.flashUntil) {
+      c.globalAlpha = (this.flashUntil - performance.now()) / 250 * 0.6;
+      c.fillStyle = this.flashColor;
+      c.fillRect(0, 0, W, H);
+      c.globalAlpha = 1;
+    }
+
+    if (this.banner) {
+      if (performance.now() > this.banner.until) this.banner = null;
+      else {
+        c.save();
+        c.fillStyle = 'rgba(20,20,50,0.55)';
+        c.fillRect(0, H / 2 - 45, W, 90);
+        c.font = '900 40px Nunito, system-ui, sans-serif';
+        c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.lineWidth = 6; c.strokeStyle = '#1b1b3a';
+        c.strokeText(this.banner.text, W / 2, H / 2 + 2);
+        c.fillStyle = this.banner.color;
+        c.fillText(this.banner.text, W / 2, H / 2 + 2);
+        c.restore();
+      }
+    }
+  }
+
+  drawHud(c) {
+    c.save();
+    c.font = 'bold 13px Nunito, system-ui, sans-serif';
+    c.textBaseline = 'middle';
+    let y = 8;
+    for (const [k, v] of Object.entries(this.vars)) {
+      const label = `${k}: `, val = fmt(v);
+      const w1 = c.measureText(label).width, w2 = Math.max(20, c.measureText(val).width + 12);
+      c.fillStyle = 'rgba(255,255,255,0.9)';
+      c.beginPath(); c.roundRect(8, y, w1 + w2 + 16, 24, 8); c.fill();
+      c.fillStyle = '#444'; c.fillText(label, 14, y + 12);
+      c.fillStyle = '#FF8C1A';
+      c.beginPath(); c.roundRect(14 + w1, y + 3, w2, 18, 6); c.fill();
+      c.fillStyle = '#fff'; c.textAlign = 'center'; c.fillText(val, 14 + w1 + w2 / 2, y + 12); c.textAlign = 'left';
+      y += 28;
+      if (y > H - 30) break;
+    }
+    const right = [];
+    if (this.hud.score) right.push(`⭐ ${fmt(this.score)}`);
+    if (this.hud.lives) right.push(this.lives > 0 && this.lives <= 6 ? '❤️'.repeat(this.lives) : `❤️ ${fmt(this.lives)}`);
+    if (this.hud.level) right.push(`🏁 Nivel ${fmt(this.level)}`);
+    c.font = `900 18px Nunito, system-ui, ${EMOJI_FONT}`;
+    c.textAlign = 'right';
+    right.forEach((t, i) => {
+      const w = c.measureText(t).width + 18;
+      c.fillStyle = 'rgba(20,20,50,0.55)';
+      c.beginPath(); c.roundRect(W - 8 - w, 8 + i * 32, w, 28, 10); c.fill();
+      c.fillStyle = '#fff';
+      c.fillText(t, W - 17, 23 + i * 32);
+    });
+    c.restore();
+  }
+
+  snapshot(width = 240) {
+    const cv = document.createElement('canvas');
+    cv.width = width; cv.height = Math.round((width * H) / W);
+    const c = cv.getContext('2d');
+    c.drawImage(this.canvas, 0, 0, cv.width, cv.height);
+    try { return cv.toDataURL('image/jpeg', 0.7); } catch { return null; }
+  }
+}

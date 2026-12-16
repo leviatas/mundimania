@@ -1,0 +1,93 @@
+import { useState } from 'react';
+import EmojiPicker from './EmojiPicker.jsx';
+import { BACKGROUNDS } from '../blocks/registry.js';
+
+function NumField({ label, value, onChange, step = 1 }) {
+  return (
+    <label className="num-field">
+      <span>{label}</span>
+      <input type="number" inputMode="decimal" step={step} value={Math.round(value * 100) / 100}
+        onChange={(e) => onChange(Number(e.target.value) || 0)} />
+    </label>
+  );
+}
+
+export default function SpritePanel({ project, selectedId, onSelect, onAdd, onUpdate, onDelete, onDuplicate, onBackground }) {
+  const [picker, setPicker] = useState(null); // 'add' | 'costume'
+  const sel = project.sprites.find((s) => s.id === selectedId);
+
+  return (
+    <div className="sprite-panel">
+      <div className="sprite-list">
+        {project.sprites.map((s) => (
+          <button key={s.id} className={`sprite-card ${s.id === selectedId ? 'is-sel' : ''}`} onClick={() => onSelect(s.id)}>
+            <span className="sprite-emoji">{s.costumes[s.costume] || s.costumes[0]}</span>
+            <span className="sprite-name">{s.name}</span>
+          </button>
+        ))}
+        <button className="sprite-card sprite-add" onClick={() => setPicker('add')} aria-label="Agregar objeto">
+          <span className="sprite-emoji">➕</span>
+          <span className="sprite-name">Nuevo</span>
+        </button>
+      </div>
+
+      {sel && (
+        <div className="sprite-props">
+          <div className="props-row">
+            <label className="name-field">
+              <span>Nombre</span>
+              <input value={sel.name} maxLength={24} onChange={(e) => onUpdate(sel.id, { name: e.target.value || 'Objeto' })} />
+            </label>
+            <button className="btn-small" onClick={() => onUpdate(sel.id, { visible: !sel.visible })} title="Mostrar/esconder">
+              {sel.visible ? '👁️' : '🙈'}
+            </button>
+            <button className="btn-small" onClick={() => onDuplicate(sel.id)} title="Duplicar">📑</button>
+            <button className="btn-small danger" onClick={() => onDelete(sel.id)} title="Borrar" disabled={project.sprites.length <= 1}>🗑️</button>
+          </div>
+          <div className="props-row">
+            <NumField label="x" value={sel.x} onChange={(x) => onUpdate(sel.id, { x })} />
+            <NumField label="y" value={sel.y} onChange={(y) => onUpdate(sel.id, { y })} />
+            <NumField label="tamaño" value={sel.size} onChange={(size) => onUpdate(sel.id, { size: Math.max(5, size) })} step={10} />
+            <NumField label="dirección" value={sel.dir} onChange={(dir) => onUpdate(sel.id, { dir })} step={15} />
+          </div>
+          <div className="props-row costumes">
+            <span className="label">Disfraces</span>
+            {sel.costumes.map((c, i) => (
+              <span key={i} className={`costume ${i === sel.costume ? 'is-sel' : ''}`}>
+                <button onClick={() => onUpdate(sel.id, { costume: i })}>{c}</button>
+                {sel.costumes.length > 1 && (
+                  <button className="costume-x" aria-label="Quitar disfraz" onClick={() => {
+                    const costumes = sel.costumes.filter((_, j) => j !== i);
+                    onUpdate(sel.id, { costumes, costume: Math.min(sel.costume, costumes.length - 1) });
+                  }}>×</button>
+                )}
+              </span>
+            ))}
+            <button className="btn-small" onClick={() => setPicker('costume')} aria-label="Agregar disfraz">➕</button>
+          </div>
+        </div>
+      )}
+
+      <div className="bg-row">
+        <span className="label">Fondo</span>
+        <div className="bg-chips">
+          {BACKGROUNDS.map(([label, id]) => (
+            <button key={id} className={`bg-chip ${project.background === id ? 'is-sel' : ''}`} onClick={() => onBackground(id)}>{label}</button>
+          ))}
+        </div>
+      </div>
+
+      {picker && (
+        <EmojiPicker
+          title={picker === 'add' ? 'Elegí un objeto nuevo' : 'Agregá un disfraz'}
+          onClose={() => setPicker(null)}
+          onPick={(e, group) => {
+            if (picker === 'add') onAdd(e, group);
+            else onUpdate(sel.id, { costumes: [...sel.costumes, e], costume: sel.costumes.length });
+            setPicker(null);
+          }}
+        />
+      )}
+    </div>
+  );
+}

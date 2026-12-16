@@ -1,0 +1,11 @@
+{
+  "name": "Mundimanía",
+  "short_name": "Mundimanía",
+  "description": "Programá juegos con bloques",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#eef1ff",
+  "theme_color": "#5b5bf7",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

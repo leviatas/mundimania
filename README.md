@@ -1,2 +1,72 @@
-# mundimania
-Repositorio para crear un programa el cual al estilo scratch se puedan crear juegos con bloques para niños de edad de estilo 8 9 10 años en adelante
+# 🧩 Mundimanía
+
+Plataforma para que chicos y chicas (8+ años) **creen juegos programando con bloques**, al estilo Scratch pero con
+superpoderes, pensada para usarse cómodamente en **tablet y celular**.
+
+## ¿Qué trae?
+
+- **Editor de bloques** (Blockly con estilo "Scratch") en español, con más de 100 bloques en 10 categorías:
+  Eventos, Movimiento, Apariencia, Sonido, Control, Sensores, Operadores, Variables, y tres nuevas:
+  - 🪐 **Física**: gravedad, saltos, velocidad, rebote, fricción y plataformas sólidas (¡juegos de plataformas en minutos!).
+  - ✨ **Efectos**: explosiones de partículas, confeti, sacudir pantalla, destellos, rastro/lápiz arcoíris, sellos y **cámara que sigue** al personaje.
+  - 🎮 **Juego**: puntos, vidas y nivel con marcador automático, carteles, "¡ganaste!" / "fin del juego" y controles táctiles.
+- **Eventos potentes**: al chocar con otro objeto, al tocar un objeto, al tocar el escenario, mensajes, clones.
+- **Sensores extra**: inclinación del dispositivo (tablet/celu), dedo/mouse, cronómetro, preguntar y responder.
+- **Sonidos sintetizados** (sin archivos): pop, moneda, salto, láser, explosión, notas musicales y voz en voz alta.
+- **Objetos con emojis**: cientos de personajes listos, con varios disfraces.
+- **Pensado para pantallas táctiles**: pestañas Bloques / Escenario / Objetos en celular, botones grandes,
+  cruceta + botones A/B en pantalla al jugar, pantalla completa.
+- **Guardar y compartir**: guardado automático en el dispositivo, guardado en la nube, enlace para **jugar** y enlace
+  para **ver los bloques** (remix), galería de la comunidad con ❤️ y contador de partidas.
+- **5 ejemplos** para arrancar: ¡Hola Mundi!, Atrapa estrellas, Saltarín (plataformas), Fiesta de globos (clones), Arte arcoíris.
+
+## Arquitectura
+
+```
+frontend/   React 19 + Vite + Blockly   → servido por nginx (contenedor "web")
+backend/    Node 24 sin dependencias (node:http + node:sqlite) → contenedor "api", datos en el volumen "mundimania-data"
+cloudflared Túnel de Cloudflare (perfil "tunnel") → publica "web" en Internet sin abrir puertos
+```
+
+- `web` (nginx) sirve la app y reenvía `/api/*` a `api:3000`.
+- Los proyectos se guardan en SQLite. Quien crea un proyecto recibe un *token de edición* que queda en su navegador;
+  sin ese token nadie más puede modificarlo (los demás hacen un "remix", una copia).
+- El código de los proyectos **nunca se guarda**: se regenera desde los bloques en cada navegador, y todos los valores
+  de los bloques se escapan, así un proyecto publicado no puede inyectar código.
+- Protecciones para un sitio público infantil: límite de creaciones por IP, filtro de palabras en títulos y apodos,
+  y la galería se puede apagar con `GALLERY_ENABLED=false`.
+
+## Desarrollo local
+
+```bash
+# API
+cd backend && npm run dev          # http://localhost:3000
+
+# Web (en otra terminal)
+cd frontend && npm install && npm run dev   # http://localhost:5173 (proxy /api → :3000)
+```
+
+## Producción con Docker Compose
+
+```bash
+cp .env.example .env        # completá CLOUDFLARE_TUNNEL_TOKEN
+docker compose --profile tunnel up -d --build
+```
+
+Sin el perfil `tunnel` queda accesible solo en la red local: `http://IP:8080`.
+
+## Publicar en la Raspberry Pi + Cloudflare
+
+1. **Cloudflare** → Zero Trust → *Networks → Tunnels* → *Create a tunnel* (tipo *Cloudflared*), nombre `mundimania`.
+   Copiá el **token** que aparece en el comando de Docker.
+2. En el túnel, pestaña *Public Hostname* → agregá `mundimania.leviatas.com` con
+   servicio **HTTP** y URL **`web:80`**.
+3. En la Raspberry (Raspberry Pi OS de 64 bits):
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/leviatas/mundimania/main/scripts/deploy-raspberry.sh | bash
+   ```
+   El script instala Docker si falta, clona/actualiza el repo en `~/mundimania`, te pide el token y levanta todo.
+   Para actualizar después, volvé a correrlo (`~/mundimania/scripts/deploy-raspberry.sh`).
+
+Variables útiles (en `.env`): `WEB_PORT`, `GALLERY_ENABLED`, `CREATE_LIMIT_PER_HOUR`.
+Respaldo de la base: `docker compose cp api:/data/mundimania.db ./backup.db`.

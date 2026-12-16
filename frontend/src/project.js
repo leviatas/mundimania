@@ -1,0 +1,94 @@
+// Modelo del proyecto, guardado local y cliente de la API.
+export const uid = () => Math.random().toString(36).slice(2, 10);
+
+export const EMOJI_GROUPS = {
+  Animales: '🐱 🐶 🐭 🐹 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🐔 🐧 🐦 🐤 🦆 🦉 🦄 🐝 🦋 🐌 🐞 🐢 🐍 🦖 🦕 🐙 🦑 🦀 🐠 🐟 🐬 🐳 🦈 🐊 🐘 🦒 🦓 🐒 🦔 🐾'.split(' '),
+  Personas: '😀 😎 🤩 😜 🤖 👽 👻 💀 🤡 🥷 🧙 🧚 🧛 🧜 🦸 🦹 👸 🤴 👷 👩‍🚀 🧑‍🚒 🧑‍🍳 🏃 💃 🕺 🤸 🙋'.split(' '),
+  Comida: '🍎 🍌 🍉 🍇 🍓 🍒 🍑 🍍 🥕 🌽 🍕 🍔 🌭 🍟 🍩 🍪 🎂 🍦 🍭 🍬 🧁 🥚 🧀'.split(' '),
+  Naturaleza: '🌳 🌲 🌵 🌴 🌷 🌻 🌹 🍀 🍄 🌸 🍁 🌈 ☀️ 🌙 ⭐ 🌟 ☁️ ⚡ ❄️ 🔥 💧 🌊 🌋 🪨 🌍 🪐 ☄️'.split(' '),
+  Objetos: '⚽ 🏀 🏈 🎾 🎱 🏓 🎮 🕹️ 🎲 🧩 🎈 🎁 🏆 🥇 🔑 💎 🪙 💰 🧲 💣 🔫 🗡️ 🛡️ 🏹 🪄 📦 🧺 🔔 🎸 🥁 🎺 🎨 ✏️ 🚩 🏁'.split(' '),
+  Vehículos: '🚗 🚕 🚙 🚌 🏎️ 🚓 🚑 🚒 🚜 🚲 🛴 🛹 🚀 🛸 ✈️ 🚁 ⛵ 🚢 🚂 🛶'.split(' '),
+  Formas: '🟥 🟧 🟨 🟩 🟦 🟪 🟫 ⬛ ⬜ 🔴 🟠 🟡 🟢 🔵 🟣 ⚫ ⚪ ❤️ 💜 💙 💚 💛 🧡 ⭕ ❌ ✅ ➡️ ⬆️ 💥 ✨ 💫 💨'.split(' '),
+};
+
+export function newSprite(emoji = '🐱', name, others = []) {
+  let base = name || 'Objeto';
+  let n = base, i = 2;
+  const names = new Set(others.map((s) => s.name));
+  while (names.has(n)) n = `${base}${i++}`;
+  return {
+    id: uid(), name: n, costumes: [emoji], costume: 0,
+    x: Math.round(Math.random() * 200 - 100), y: Math.round(Math.random() * 120 - 60),
+    dir: 90, size: 100, visible: true, rotation: 'lr', blocks: null,
+  };
+}
+
+export function newProject() {
+  const cat = newSprite('🐱', 'Gato');
+  cat.x = 0; cat.y = 0;
+  cat.blocks = {
+    blocks: {
+      languageVersion: 0,
+      blocks: [{
+        type: 'ev_flag', x: 30, y: 30,
+        next: { block: { type: 'lo_say_secs', inputs: {
+          TEXT: { shadow: { type: 'text', fields: { TEXT: '¡Hola! 🐱' } } },
+          SECS: { shadow: { type: 'math_number', fields: { NUM: 3 } } },
+        } } },
+      }],
+    },
+  };
+  return { version: 1, title: 'Mi proyecto', author: '', background: 'cielo', variables: [], controls: 'auto', sprites: [cat] };
+}
+
+// ---------- guardado local ----------
+const LS_CURRENT = 'mundimania:current';
+const LS_OWNED = 'mundimania:owned'; // { serverId: editToken }
+const LS_AUTHOR = 'mundimania:author';
+
+export function loadLocal() {
+  try { return JSON.parse(localStorage.getItem(LS_CURRENT)); } catch { return null; }
+}
+export function saveLocal(state) {
+  try { localStorage.setItem(LS_CURRENT, JSON.stringify(state)); } catch { /* lleno */ }
+}
+export function getOwned() {
+  try { return JSON.parse(localStorage.getItem(LS_OWNED)) || {}; } catch { return {}; }
+}
+function setOwned(id, token) {
+  const o = getOwned();
+  o[id] = token;
+  localStorage.setItem(LS_OWNED, JSON.stringify(o));
+}
+export const getAuthor = () => localStorage.getItem(LS_AUTHOR) || '';
+export const setAuthor = (a) => localStorage.setItem(LS_AUTHOR, a);
+
+// ---------- API ----------
+async function api(path, opts = {}) {
+  const r = await fetch('/api' + path, { headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) }, ...opts });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body.error || `HTTP ${r.status}`);
+  return body;
+}
+
+export async function saveRemote(project, { serverId, thumbnail, shared }) {
+  const payload = JSON.stringify({ title: project.title, author: project.author, data: project, thumbnail, shared });
+  const token = serverId && getOwned()[serverId];
+  if (serverId && token) {
+    try {
+      await api(`/projects/${serverId}`, { method: 'PUT', body: payload, headers: { 'X-Edit-Token': token } });
+      return serverId;
+    } catch (e) {
+      if (!/forbidden|not_found/.test(e.message)) throw e;
+    }
+  }
+  const r = await api('/projects', { method: 'POST', body: payload });
+  setOwned(r.id, r.editToken);
+  return r.id;
+}
+
+export const loadRemote = (id) => api(`/projects/${encodeURIComponent(id)}`);
+export const fetchGallery = (sort = 'new') => api(`/gallery?limit=48&sort=${sort}`);
+export const likeRemote = (id) => api(`/projects/${encodeURIComponent(id)}/like`, { method: 'POST' });
+export const countPlay = (id) => api(`/projects/${encodeURIComponent(id)}/play`, { method: 'POST' }).catch(() => {});
+export const isOwned = (id) => !!getOwned()[id];

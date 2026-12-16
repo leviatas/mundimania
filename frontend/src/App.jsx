@@ -1,0 +1,328 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import BlocklyEditor from './components/BlocklyEditor.jsx';
+import Stage from './components/Stage.jsx';
+import SpritePanel from './components/SpritePanel.jsx';
+import Gallery from './components/Gallery.jsx';
+import ShareDialog from './components/ShareDialog.jsx';
+import { generateCode } from './blocks/setup.js';
+import { registry } from './blocks/registry.js';
+import {
+  newProject, newSprite, uid, loadLocal, saveLocal, saveRemote, loadRemote, isOwned, countPlay, getAuthor, setAuthor,
+} from './project.js';
+
+// Mismo criterio que el CSS: celular, tablet vertical o teléfono acostado.
+const COMPACT_MQ = '(max-width: 899px), (max-height: 520px)';
+
+const KEYMAP = { ' ': 'space', ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
+const keyName = (e) => KEYMAP[e.key] || (/^[a-z0-9]$/i.test(e.key) ? e.key.toLowerCase() : null);
+
+function parseHash() {
+  const m = location.hash.match(/^#\/(p|play)\/([A-Za-z0-9_-]{4,20})/);
+  return m ? { mode: m[1], id: m[2] } : null;
+}
+
+export default function App() {
+  const route = useMemo(parseHash, []);
+  const playMode = route?.mode === 'play';
+  const saved = useMemo(() => (route ? null : loadLocal()), [route]);
+
+  const [project, setProject] = useState(() => saved?.project || { ...newProject(), author: getAuthor() });
+  const [serverId, setServerId] = useState(saved?.serverId || null);
+  const [selectedId, setSelectedId] = useState(() => (saved?.project || project).sprites[0]?.id);
+  const [loadKey, setLoadKey] = useState(0);
+  const [running, setRunning] = useState(false);
+  const [view, setView] = useState(playMode ? 'stage' : 'code');
+  const [modal, setModal] = useState(null);
+  const [toast, setToast] = useState(null);
+  const [full, setFull] = useState(playMode);
+  const [loading, setLoading] = useState(!!route);
+  const [whoOpen, setWhoOpen] = useState(false);
+
+  // cerrar el selector de objeto al tocar afuera
+  useEffect(() => {
+    if (!whoOpen) return;
+    const close = (e) => { if (!e.target.closest('.who-pop, .who-btn')) setWhoOpen(false); };
+    window.addEventListener('pointerdown', close);
+    return () => window.removeEventListener('pointerdown', close);
+  }, [whoOpen]);
+
+  const engineRef = useRef(null);
+  const editorRef = useRef(null);
+  const projectRef = useRef(project);
+  projectRef.current = project;
+
+  /** Cambia el proyecto de forma síncrona (projectRef queda al día enseguida). */
+  const commit = useCallback((fn) => {
+    const next = fn(projectRef.current);
+    projectRef.current = next;
+    setProject(next);
+  }, []);
+
+  const notify = useCallback((msg, kind = 'info') => {
+    setToast({ msg, kind, id: uid() });
+  }, []);
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 3500);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  // registro de nombres para los desplegables de bloques
+  registry.sprites = project.sprites.map((s) => ({ id: s.id, name: s.name }));
+
+  const replaceProject = useCallback((p, sid = null) => {
+    editorRef.current?.flush();
+    engineRef.current?.stop();
+    const copy = structuredClone(p);
+    copy.variables ||= [];
+    projectRef.current = copy;
+    setProject(copy);
+    setServerId(sid);
+    setSelectedId(copy.sprites[0]?.id);
+    setLoadKey((k) => k + 1);
+  }, []);
+
+  // abrir proyecto desde el enlace
+  useEffect(() => {
+    if (!route) return;
+    loadRemote(route.id)
+      .then((r) => {
+        replaceProject({ ...r.data, title: r.title, author: r.author }, isOwned(r.id) ? r.id : null);
+        if (!playMode) history.replaceState(null, '', isOwned(r.id) ? `#/p/${r.id}` : '#/');
+      })
+      .catch(() => notify('No encontramos ese proyecto 😢', 'error'))
+      .finally(() => setLoading(false));
+  }, [route, playMode, replaceProject, notify]);
+
+  // guardado automático en este dispositivo
+  useEffect(() => {
+    if (playMode) return;
+    const t = setTimeout(() => saveLocal({ project, serverId }), 700);
+    return () => clearTimeout(t);
+  }, [project, serverId, playMode]);
+
+  // teclado
+  useEffect(() => {
+    const isTyping = (e) => {
+      const t = e.target;
+      return t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName);
+    };
+    const down = (e) => {
+      if (isTyping(e)) return;
+      const k = keyName(e);
+      if (!k || !engineRef.current) return;
+      if (engineRef.current.running && (k === 'space' || KEYMAP[e.key])) e.preventDefault();
+      engineRef.current.setKey(k, true);
+    };
+    const up = (e) => { const k = keyName(e); if (k) engineRef.current?.setKey(k, false); };
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); };
+  }, []);
+
+  /** Proyecto con los bloques del editor recién guardados. */
+  const latestProject = useCallback(() => {
+    editorRef.current?.flush();
+    return projectRef.current;
+  }, []);
+
+  const updateSprite = useCallback((id, patch) => {
+    commit((p) => ({ ...p, sprites: p.sprites.map((s) => (s.id === id ? { ...s, ...patch } : s)) }));
+  }, [commit]);
+
+  const onBlocksChange = useCallback((id, blocks) => updateSprite(id, { blocks }), [updateSprite]);
+
+  const onVariables = useCallback((ev) => {
+    commit((p) => {
+      let v = [...(p.variables || [])];
+      if (ev.create && !v.includes(ev.create)) v.push(ev.create);
+      if (ev.delete) v = v.filter((x) => x !== ev.delete);
+      if (ev.rename) v = v.map((x) => (x === ev.rename[0] ? ev.rename[1] : x));
+      return { ...p, variables: v };
+    });
+  }, [commit]);
+
+  const run = useCallback(() => {
+    const p = latestProject();
+    const eng = engineRef.current;
+    if (!eng) return;
+    const codes = {};
+    for (const s of p.sprites) {
+      try { codes[s.id] = generateCode(s.blocks); }
+      catch (e) { notify(`Problema con los bloques de ${s.name}`, 'error'); console.error(e); }
+    }
+    eng.setProject(p);
+    eng.start(codes);
+    if (playMode && route) countPlay(route.id);
+    if (window.matchMedia(COMPACT_MQ).matches) setView('stage');
+  }, [latestProject, notify, playMode, route]);
+
+  const stop = useCallback(() => engineRef.current?.stop(), []);
+
+  const stageCallbacks = useMemo(() => ({
+    onRunChange: setRunning,
+    onError: (m) => notify('⚠️ ' + m, 'error'),
+    onSpriteMoved: (id, x, y) => updateSprite(id, { x, y }),
+    onSelect: (id) => setSelectedId(id),
+  }), [notify, updateSprite]);
+
+  const addSprite = (emoji) => {
+    const s = newSprite(emoji, 'Objeto', project.sprites);
+    s.blocks = null;
+    commit((p) => ({ ...p, sprites: [...p.sprites, s] }));
+    setSelectedId(s.id);
+  };
+
+  const duplicateSprite = (id) => {
+    const p = latestProject();
+    const src = p.sprites.find((s) => s.id === id);
+    const copy = { ...structuredClone(src), id: uid(), name: newSprite('', src.name, p.sprites).name, x: src.x + 30 };
+    commit((q) => ({ ...q, sprites: [...q.sprites, copy] }));
+    setSelectedId(copy.id);
+  };
+
+  const deleteSprite = (id) => {
+    const s = project.sprites.find((x) => x.id === id);
+    if (!window.confirm(`¿Borrar a ${s?.name}? Se pierden sus bloques.`)) return;
+    latestProject();
+    const sprites = projectRef.current.sprites.filter((x) => x.id !== id);
+    commit((p) => ({ ...p, sprites }));
+    setSelectedId(sprites[0]?.id);
+  };
+
+  const confirmReplace = () =>
+    window.confirm('Se va a reemplazar tu proyecto actual.\nSi lo querés conservar, guardalo antes con 💾.\n\n¿Seguimos?');
+
+  const onSave = async ({ shared }) => {
+    const p = latestProject();
+    stop();
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const thumbnail = engineRef.current?.snapshot(240);
+    setAuthor(p.author || '');
+    const id = await saveRemote(p, { serverId, thumbnail, shared });
+    setServerId(id);
+    history.replaceState(null, '', `#/p/${id}`);
+    return id;
+  };
+
+  const selected = project.sprites.find((s) => s.id === selectedId) || project.sprites[0];
+
+  // ---------- modo "solo jugar" ----------
+  if (playMode) {
+    return (
+      <div className={`app play-mode ${running ? 'is-running' : ''}`}>
+        <Stage engineRef={engineRef} project={project} selectedId={null} running={running} onRun={run} onStop={stop}
+          callbacks={stageCallbacks} full setFull={() => {}} editable={false} />
+        {!running && <div className="play-footer">
+          {loading ? <span>Cargando…</span> : (
+            <>
+              <span className="play-title">{project.title}{project.author ? ` · por ${project.author}` : ''}</span>
+              <a className="btn-primary" href={`#/p/${route.id}`} onClick={() => setTimeout(() => location.reload(), 0)}>🧩 Ver los bloques</a>
+              <a className="btn-ghost" href="#/" onClick={() => setTimeout(() => location.reload(), 0)}>🏠 Crear el mío</a>
+            </>
+          )}
+        </div>}
+        {toast && <div className={`toast toast-${toast.kind}`} key={toast.id}>{toast.msg}</div>}
+      </div>
+    );
+  }
+
+  return (
+    <div className={`app view-${view}`}>
+      <header className="topbar">
+        <div className="brand" title="Mundimanía">
+          <span className="brand-logo">🧩</span>
+          <span className="brand-name">Mundi<b>manía</b></span>
+        </div>
+        <input className="title-input" value={project.title} maxLength={60} aria-label="Nombre del proyecto"
+          onChange={(e) => commit((p) => ({ ...p, title: e.target.value }))} />
+        <div className="top-actions">
+          <button className="btn-run sm-only" onClick={run} aria-label="Empezar">▶</button>
+          <button className="btn-stop sm-only" onClick={stop} aria-label="Detener">■</button>
+          <button className="btn-top" aria-label="Proyectos" onClick={() => setModal('gallery')}>📂<span> Proyectos</span></button>
+          <button className="btn-top accent" aria-label="Guardar" onClick={() => setModal('share')}>💾<span> Guardar</span></button>
+        </div>
+      </header>
+
+      <main className="workspace">
+        <section className="pane pane-code">
+          <div className="pane-head">
+            <span className="who-label">Programando a</span>
+            <button className="who-btn" onClick={() => setWhoOpen((o) => !o)} aria-label="Elegir objeto para programar">
+              <span className="who-emoji">{selected?.costumes[selected.costume] || ''}</span>
+              <span className="who-name">{selected?.name}</span>
+              <span className="who-caret">▼</span>
+            </button>
+            <span style={{ flex: 1 }} />
+            <div className="pane-tools">
+              <button onClick={() => editorRef.current?.undo()} title="Deshacer" aria-label="Deshacer">↶</button>
+              <button onClick={() => editorRef.current?.redo()} title="Rehacer" aria-label="Rehacer">↷</button>
+              <button onClick={() => editorRef.current?.cleanUp()} title="Ordenar bloques" aria-label="Ordenar bloques">🧹</button>
+            </div>
+          </div>
+          {whoOpen && (
+            <div className="who-pop" role="menu">
+              {project.sprites.map((s) => (
+                <button key={s.id} className={`sprite-card ${s.id === selected?.id ? 'is-sel' : ''}`}
+                  onClick={() => { setSelectedId(s.id); setWhoOpen(false); }}>
+                  <span className="sprite-emoji">{s.costumes[s.costume] || s.costumes[0]}</span>
+                  <span className="sprite-name">{s.name}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          <BlocklyEditor sprite={selected} loadKey={loadKey} variables={project.variables} onChange={onBlocksChange}
+            onVariables={onVariables} apiRef={editorRef} />
+        </section>
+
+        <section className="pane pane-side">
+          <div className="pane-stage">
+            <Stage engineRef={engineRef} project={project} selectedId={selected?.id} running={running} onRun={run} onStop={stop}
+              callbacks={stageCallbacks} full={full} setFull={setFull} />
+          </div>
+          <div className="pane-sprites">
+            <SpritePanel
+              project={project}
+              selectedId={selected?.id}
+              onSelect={(id) => { setSelectedId(id); }}
+              onAdd={addSprite}
+              onUpdate={updateSprite}
+              onDelete={deleteSprite}
+              onDuplicate={duplicateSprite}
+              onBackground={(background) => commit((p) => ({ ...p, background }))}
+            />
+          </div>
+        </section>
+      </main>
+
+      <nav className="tabbar">
+        <button className={view === 'code' ? 'is-sel' : ''} onClick={() => setView('code')}>🧩<span>Bloques</span></button>
+        <button className={view === 'stage' ? 'is-sel' : ''} onClick={() => setView('stage')}>🎮<span>Escenario</span></button>
+        <button className={view === 'sprites' ? 'is-sel' : ''} onClick={() => setView('sprites')}>🐱<span>Objetos</span></button>
+      </nav>
+
+      {modal === 'gallery' && (
+        <Gallery
+          onClose={() => setModal(null)}
+          onNew={() => { if (confirmReplace()) { replaceProject({ ...newProject(), author: getAuthor() }); history.replaceState(null, '', '#/'); setModal(null); } }}
+          onOpenExample={(ex) => { if (confirmReplace()) { replaceProject({ ...ex, author: getAuthor() }); history.replaceState(null, '', '#/'); setModal(null); notify('Ejemplo cargado: tocá ▶ para probarlo'); } }}
+          onOpenRemote={async (id) => {
+            if (!confirmReplace()) return;
+            try {
+              const r = await loadRemote(id);
+              const mine = isOwned(id);
+              replaceProject({ ...r.data, title: mine ? r.title : `${r.title} (remix)`, author: mine ? r.author : getAuthor() }, mine ? id : null);
+              history.replaceState(null, '', mine ? `#/p/${id}` : '#/');
+              setModal(null);
+            } catch { notify('No se pudo abrir ese proyecto', 'error'); }
+          }}
+        />
+      )}
+      {modal === 'share' && (
+        <ShareDialog project={project} serverId={serverId} onClose={() => setModal(null)} onSave={onSave}
+          onChangeMeta={(m) => commit((p) => ({ ...p, ...m }))} />
+      )}
+      {toast && <div className={`toast toast-${toast.kind}`} key={toast.id}>{toast.msg}</div>}
+    </div>
+  );
+}

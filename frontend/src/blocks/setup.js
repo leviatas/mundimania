@@ -1,0 +1,138 @@
+// Registra los bloques en Blockly, arma la caja de herramientas y genera código.
+import * as BlocklyNS from 'blockly/core';
+import 'blockly/blocks';
+import { javascriptGenerator } from 'blockly/javascript';
+import * as EsNS from 'blockly/msg/es';
+
+// (en Node, para pruebas, los módulos llegan envueltos en .default)
+const Blockly = BlocklyNS.setLocale ? BlocklyNS : Reflect.get(BlocklyNS, 'default');
+const Es = EsNS.ADD_COMMENT ? EsNS : Reflect.get(EsNS, 'default');
+import { BLOCKS, CATEGORIES, VARIABLE_GENERATORS } from './defs.js';
+
+Blockly.setLocale(Es);
+// Textos de variables más amigables
+Blockly.Msg.NEW_VARIABLE = '➕ Crear una variable';
+Blockly.Msg.NEW_VARIABLE_TITLE = 'Nombre de la nueva variable:';
+Blockly.Msg.VARIABLES_SET = 'fijar %1 a %2';
+Blockly.Msg.MATH_CHANGE_TITLE = 'sumar a %1 %2';
+
+const catColour = Object.fromEntries(CATEGORIES.map((c) => [c.id, c.colour]));
+const HAT_KINDS = new Set(['hat']);
+
+let registered = false;
+export function registerBlocks() {
+  if (registered) return;
+  registered = true;
+
+  const json = BLOCKS.map((d) => {
+    const def = {
+      type: d.type,
+      message0: d.msg,
+      args0: (d.args || []).map(({ _shadow, ...a }) => a),
+      colour: catColour[d.cat],
+      tooltip: '',
+      inputsInline: d.inline ?? true,
+    };
+    switch (d.kind) {
+      case 'hat': def.nextStatement = null; break;
+      case 'stmt': def.previousStatement = null; def.nextStatement = null; break;
+      case 'cap': def.previousStatement = null; break;
+      case 'num': def.output = 'Number'; break;
+      case 'str': def.output = 'String'; break;
+      case 'bool': def.output = 'Boolean'; break;
+      default: def.output = null;
+    }
+    // Los números y textos se pueden mezclar libremente (como en Scratch).
+    if (def.output === 'Number' || def.output === 'String') def.output = null;
+    return def;
+  });
+  Blockly.common.defineBlocksWithJsonArray(json);
+
+  // Forma de "sombrero" para los eventos
+  for (const d of BLOCKS) {
+    if (!HAT_KINDS.has(d.kind)) continue;
+    const orig = Blockly.Blocks[d.type].init;
+    Blockly.Blocks[d.type].init = function () {
+      orig.call(this);
+      this.hat = 'cap';
+    };
+  }
+
+  // En celular, los campos numéricos abren el teclado de números.
+  const origCreate = Blockly.FieldNumber.prototype.widgetCreate_;
+  Blockly.FieldNumber.prototype.widgetCreate_ = function (...a) {
+    const input = origCreate.apply(this, a);
+    input.setAttribute('inputmode', 'decimal');
+    input.setAttribute('enterkeyhint', 'done');
+    return input;
+  };
+
+  for (const d of BLOCKS) javascriptGenerator.forBlock[d.type] = d.gen;
+  Object.assign(javascriptGenerator.forBlock, VARIABLE_GENERATORS);
+}
+
+// Bloques sueltos que no cuelgan de un evento se marcan como desactivados visualmente.
+export const HAT_TYPES = new Set(BLOCKS.filter((d) => d.kind === 'hat').map((d) => d.type));
+
+/** compact = celular: ícono arriba y palabra corta abajo, en una columna angosta. */
+export function buildToolbox(compact = false) {
+  const label = (icon, name, short) => (compact ? `${icon}\n${short}` : `${icon} ${name}`);
+  const contents = CATEGORIES.map((c) => ({
+    kind: 'category',
+    name: label(c.icon, c.name, c.short),
+    colour: c.colour,
+    contents: BLOCKS.filter((d) => d.cat === c.id).map((d) => {
+      const inputs = {};
+      for (const a of d.args || []) if (a._shadow) inputs[a.name] = { shadow: a._shadow };
+      return { kind: 'block', type: d.type, inputs };
+    }),
+  }));
+  contents.splice(7, 0, { kind: 'category', name: label('📦', 'Variables', 'Variables'), colour: '#FF8C1A', custom: 'VARIABLE' });
+  return { kind: 'categoryToolbox', contents };
+}
+
+export const theme = Blockly.Theme.defineTheme('mundimania', {
+  name: 'mundimania',
+  base: Blockly.Themes.Zelos,
+  fontStyle: { family: '"Nunito", "Trebuchet MS", system-ui, sans-serif', weight: '800', size: 12 },
+  componentStyles: {
+    workspaceBackgroundColour: '#f5f7ff',
+    toolboxBackgroundColour: '#ffffff',
+    toolboxForegroundColour: '#33334d',
+    flyoutBackgroundColour: '#eef1fb',
+    flyoutOpacity: 0.97,
+    scrollbarColour: '#c5cbe0',
+    insertionMarkerColour: '#000',
+    insertionMarkerOpacity: 0.25,
+  },
+  categoryStyles: { variable_category: { colour: '#FF8C1A' } },
+  blockStyles: { variable_blocks: { colourPrimary: '#FF8C1A', colourSecondary: '#DB6E00', colourTertiary: '#DB6E00' } },
+});
+
+/**
+ * Genera el código JS de un objeto a partir del estado serializado de Blockly.
+ * Solo se generan los programas que empiezan con un bloque de evento.
+ */
+export function generateCode(blocksState) {
+  const ws = new Blockly.Workspace();
+  try {
+    if (blocksState) Blockly.serialization.workspaces.load(blocksState, ws, { recordUndo: false });
+    return generateFromWorkspace(ws);
+  } finally {
+    ws.dispose();
+  }
+}
+
+export function generateFromWorkspace(ws) {
+  const g = javascriptGenerator;
+  g.init(ws);
+  let code = '';
+  for (const block of ws.getTopBlocks(true)) {
+    if (!HAT_TYPES.has(block.type) || !block.isEnabled()) continue;
+    code += g.blockToCode(block, true);
+  }
+  g.finish(''); // limpia el estado interno del generador
+  return code;
+}
+
+export { Blockly };

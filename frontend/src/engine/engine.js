@@ -1,5 +1,6 @@
 // Motor de ejecución: escenario, objetos, hilos (programas), física, partículas.
 import { getBackground, W, H, EMOJI_FONT } from './backgrounds.js';
+import { bodyProfile, bodyExtents, drawBody } from './bodies.js';
 import { playSound, playNote, speak, setVolume, audioUnlock, stopSpeech } from './audio.js';
 
 const STOP = Object.freeze({ __stop: true });
@@ -45,6 +46,8 @@ class Sprite {
     this.size = data.size ?? 100;
     this.visible = data.visible ?? true;
     this.rotation = data.rotation || 'lr';
+    this.body = ['on', 'off'].includes(data.body) ? data.body : 'auto';
+    this.anim = { phase: 0, amt: 0, lx: this._x ?? 0, ly: 0, ldir: this.dir, facing: this.dir < 0 ? -1 : 1, air: false, t: 0 };
     this.effects = { color: 0, ghost: 0, brightness: 0, ...(data.effects || {}) };
     this.sayText = ''; this.sayThink = false;
     this.vx = data.vx || 0; this.vy = data.vy || 0;
@@ -69,9 +72,37 @@ class Sprite {
   }
 
   get half() { return (BASE_FONT * this.size) / 100 * 0.42; }
+  /** Cuerpo dibujado (si el disfraz es solo una cabeza) o null. */
+  get profile() { return bodyProfile(this.costumes[this.costume], this.body); }
+  /** Media anchura y media altura de la figura (con cuerpo, si tiene). */
+  get ext() {
+    const p = this.profile;
+    if (!p) { const h = this.half; return { hw: h, hh: h }; }
+    const fs = (BASE_FONT * this.size) / 100, e = bodyExtents(p);
+    return { hw: e.hw * fs * 0.92, hh: e.hh * fs * 0.92 };
+  }
   bbox() {
-    const h = this.half;
-    return { l: this._x - h, r: this._x + h, b: this._y - h, t: this._y + h };
+    const { hw, hh } = this.ext;
+    return { l: this._x - hw, r: this._x + hw, b: this._y - hh, t: this._y + hh };
+  }
+  setBody(v) { this.body = v === true || v === 'on' ? 'on' : v === false || v === 'off' ? 'off' : 'auto'; }
+  /** Avanza la animación del cuerpo según cuánto se movió desde el último cuadro. */
+  stepAnim(running) {
+    const a = this.anim;
+    const dx = this._x - a.lx, dy = this._y - a.ly;
+    let d = Math.hypot(dx, dy);
+    if (d > 60) d = 0; // un salto de posición (teletransporte) no es caminar
+    a.lx = this._x; a.ly = this._y;
+    a.t = performance.now() / 1000;
+    a.air = running && this.physics && !this.onGround;
+    const walking = a.air ? 0 : Math.min(1, d / 1.5);
+    a.amt += (walking - a.amt) * (walking > a.amt ? 0.35 : 0.12);
+    if (a.amt < 0.01) a.amt = 0;
+    const scale = 100 / Math.max(20, this.size);
+    a.phase = (a.phase + Math.min(d, 20) * 0.16 * scale) % (Math.PI * 2);
+    // mirar hacia donde camina (estilo izquierda-derecha)
+    if (this.dir !== a.ldir) { a.facing = this.dir < 0 ? -1 : 1; a.ldir = this.dir; }
+    else if (Math.abs(dx) > 0.4 && d <= 60) a.facing = dx < 0 ? -1 : 1;
   }
 
   // --- tiempo ---
@@ -111,17 +142,17 @@ class Sprite {
     if (dx || dy) this.dir = wrapDir(90 - (Math.atan2(dy, dx) * 180) / Math.PI);
   }
   bounceOnEdge() {
-    const { minX, maxX, minY, maxY } = this.E.world, h = this.half;
+    const { minX, maxX, minY, maxY } = this.E.world, { hw, hh } = this.ext;
     let { dir } = this;
-    if (this._x - h < minX) { this._x = minX + h; dir = -dir; }
-    if (this._x + h > maxX) { this._x = maxX - h; dir = -dir; }
-    if (this._y - h < minY) { this._y = minY + h; dir = 180 - dir; }
-    if (this._y + h > maxY) { this._y = maxY - h; dir = 180 - dir; }
+    if (this._x - hw < minX) { this._x = minX + hw; dir = -dir; }
+    if (this._x + hw > maxX) { this._x = maxX - hw; dir = -dir; }
+    if (this._y - hh < minY) { this._y = minY + hh; dir = 180 - dir; }
+    if (this._y + hh > maxY) { this._y = maxY - hh; dir = 180 - dir; }
     this.dir = wrapDir(dir);
   }
   keepInside() {
-    const { minX, maxX, minY, maxY } = this.E.world, h = this.half;
-    this.setPos(clamp(this._x, minX + h, maxX - h), clamp(this._y, minY + h, maxY - h));
+    const { minX, maxX, minY, maxY } = this.E.world, { hw, hh } = this.ext;
+    this.setPos(clamp(this._x, minX + hw, maxX - hw), clamp(this._y, minY + hh, maxY - hh));
   }
   setRotation(s) { this.rotation = ['lr', 'all', 'none'].includes(s) ? s : 'lr'; }
 
@@ -597,6 +628,7 @@ export class Engine {
       this.stepPhysics();
       this.checkHits();
     }
+    for (const sp of this.sprites) sp.stepAnim(this.running);
     this.stepParticles();
     this.updateCamera();
     this.render();
@@ -632,35 +664,35 @@ export class Engine {
     const solids = this.sprites.filter((s) => s.solid && s.visible && !s.deleted);
     for (const s of this.sprites) {
       if (!s.physics || s.deleted) continue;
-      const h = s.half;
-      const prevBottom = s.y - h;
+      const { hw, hh } = s.ext;
+      const prevBottom = s.y - hh;
       s.vy = clamp(s.vy - s.gravity, -40, 40);
       s.vx = clamp(s.vx, -40, 40);
       let nx = s.x + s.vx;
       let ny = s.y + s.vy;
       s.onGround = false;
-      if (ny - h <= w.minY) {
-        ny = w.minY + h;
+      if (ny - hh <= w.minY) {
+        ny = w.minY + hh;
         s.vy = Math.abs(s.vy) > 2.5 ? -s.vy * s.bounciness : 0;
         s.onGround = true;
       }
-      if (ny + h >= w.maxY) { ny = w.maxY - h; s.vy = -Math.abs(s.vy) * s.bounciness; }
-      if (nx - h <= w.minX) { nx = w.minX + h; s.vx = Math.abs(s.vx) * s.bounciness; }
-      if (nx + h >= w.maxX) { nx = w.maxX - h; s.vx = -Math.abs(s.vx) * s.bounciness; }
+      if (ny + hh >= w.maxY) { ny = w.maxY - hh; s.vy = -Math.abs(s.vy) * s.bounciness; }
+      if (nx - hw <= w.minX) { nx = w.minX + hw; s.vx = Math.abs(s.vx) * s.bounciness; }
+      if (nx + hw >= w.maxX) { nx = w.maxX - hw; s.vx = -Math.abs(s.vx) * s.bounciness; }
       for (const p of solids) {
         if (p === s) continue;
         const pb = p.bbox();
-        const overlapX = nx + h * 0.7 > pb.l && nx - h * 0.7 < pb.r;
+        const overlapX = nx + hw * 0.7 > pb.l && nx - hw * 0.7 < pb.r;
         if (!overlapX) continue;
         // aterrizar arriba de la plataforma
-        if (s.vy <= 0 && prevBottom >= pb.t - 1 && ny - h <= pb.t) {
-          ny = pb.t + h;
+        if (s.vy <= 0 && prevBottom >= pb.t - 1 && ny - hh <= pb.t) {
+          ny = pb.t + hh;
           s.vy = Math.abs(s.vy) > 2.5 ? -s.vy * s.bounciness : 0;
           s.onGround = true;
           if (p.vx && !p.physics) nx += p.vx; // plataformas que se mueven
-        } else if (s.vy > 0 && s.y + h <= pb.b + 1 && ny + h >= pb.b) {
+        } else if (s.vy > 0 && s.y + hh <= pb.b + 1 && ny + hh >= pb.b) {
           // golpe de cabeza
-          ny = pb.b - h;
+          ny = pb.b - hh;
           s.vy = 0;
         }
       }
@@ -702,13 +734,20 @@ export class Engine {
     c.save();
     if (onPen) this.penTransform(c);
     c.translate(W / 2 + s.x, H / 2 - s.y);
+    const prof = s.profile;
     if (s.rotation === 'all') c.rotate(((s.dir - 90) * Math.PI) / 180);
-    else if (s.rotation === 'lr' && s.dir < 0) c.scale(-1, 1);
+    else if (s.rotation === 'lr' && (prof ? s.anim.facing < 0 : s.dir < 0)) c.scale(-1, 1);
     c.globalAlpha = 1 - clamp(s.effects.ghost, 0, 100) / 100;
     const f = [];
     if (s.effects.color) f.push(`hue-rotate(${(s.effects.color * 3.6) % 360}deg)`);
     if (s.effects.brightness) f.push(`brightness(${clamp(100 + s.effects.brightness, 0, 300)}%)`);
     if (f.length) c.filter = f.join(' ');
+    if (prof) {
+      c.scale(0.92, 0.92);
+      drawBody(c, prof, fs, s.costumes[s.costume], s.anim);
+      c.restore();
+      return;
+    }
     c.font = `${fs}px ${EMOJI_FONT}`;
     c.textAlign = 'center';
     c.textBaseline = 'middle';
@@ -731,8 +770,9 @@ export class Engine {
     lines.push(line);
     const bw = Math.max(40, ...lines.map((l) => c.measureText(l).width)) + 20;
     const bh = lines.length * 18 + 14;
-    let bx = W / 2 + s.x + s.half * 0.6;
-    let by = H / 2 - s.y - s.half - bh - 6;
+    const { hw, hh } = s.ext;
+    let bx = W / 2 + s.x + hw * 0.5;
+    let by = H / 2 - s.y - hh - bh - 6;
     bx = clamp(bx, this.cam.x + 4, this.cam.x + W - bw - 4);
     by = Math.max(4 - this.cam.y, by);
     c.fillStyle = '#fff';
@@ -788,12 +828,12 @@ export class Engine {
     if (!this.running && !this.halted && this.selectedId) {
       const s = this.sprites.find((x) => x.templateId === this.selectedId);
       if (s) {
-        const h = s.half + 6;
+        const { hw, hh } = s.ext;
         c.strokeStyle = 'rgba(77,97,255,0.8)';
         c.setLineDash([6, 4]);
         c.lineWidth = 2;
         c.beginPath();
-        c.roundRect(W / 2 + s.x - h, H / 2 - s.y - h, h * 2, h * 2, 10);
+        c.roundRect(W / 2 + s.x - hw - 6, H / 2 - s.y - hh - 6, hw * 2 + 12, hh * 2 + 12, 10);
         c.stroke();
         c.setLineDash([]);
       }

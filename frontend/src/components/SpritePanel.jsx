@@ -2,6 +2,7 @@ import { useState } from 'react';
 import EmojiPicker from './EmojiPicker.jsx';
 import { BACKGROUNDS } from '../blocks/registry.js';
 import { stageSize, STAGE_MAX } from '../engine/engine.js';
+import { hasBody } from '../engine/bodies.js';
 
 function NumField({ label, value, onChange, step = 1 }) {
   return (
@@ -40,6 +41,20 @@ function StageSizeRow({ size, onChange }) {
   );
 }
 
+/** Prende o apaga el cuerpo con patas de los emojis que son solo una cabeza. */
+function BodyButton({ sel, onUpdate }) {
+  const head = hasBody(sel.costumes[sel.costume] ?? sel.costumes[0]);
+  const mode = sel.body || 'auto';
+  const on = mode === 'on' || (mode === 'auto' && head);
+  const next = on ? 'off' : head ? 'auto' : 'on';
+  return (
+    <button className={`btn-small body-btn ${on ? 'is-on' : ''}`} onClick={() => onUpdate(sel.id, { body: next })}
+      title={on ? 'Quitar el cuerpo' : 'Ponerle cuerpo'} aria-label={on ? 'Quitar el cuerpo' : 'Ponerle cuerpo'} aria-pressed={on}>
+      🧍
+    </button>
+  );
+}
+
 export default function SpritePanel({ project, selectedId, onSelect, onAdd, onUpdate, onDelete, onDuplicate, onBackground, onStageSize }) {
   const [picker, setPicker] = useState(null); // 'add' | 'costume'
   const sel = project.sprites.find((s) => s.id === selectedId);
@@ -69,6 +84,7 @@ export default function SpritePanel({ project, selectedId, onSelect, onAdd, onUp
             <button className="btn-small" onClick={() => onUpdate(sel.id, { visible: !sel.visible })} title="Mostrar/esconder">
               {sel.visible ? '👁️' : '🙈'}
             </button>
+            <BodyButton sel={sel} onUpdate={onUpdate} />
             <button className="btn-small" onClick={() => onDuplicate(sel.id)} title="Duplicar">📑</button>
             <button className="btn-small danger" onClick={() => onDelete(sel.id)} title="Borrar" disabled={project.sprites.length <= 1}>🗑️</button>
           </div>

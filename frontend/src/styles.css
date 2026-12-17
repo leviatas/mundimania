@@ -354,3 +354,7 @@ button.card .card-title { padding-bottom: 10px; }
   .play-mode:not(.is-running) .stage-wrap.is-full .stage-box { width: min(100%, calc((100dvh - 120px) * 4 / 3)); }
   .play-footer { padding-top: 4px; padding-bottom: calc(4px + var(--safe-b)); }
 }
+
+/* botón de cuerpo con patas */
+.body-btn { opacity: 0.45; filter: grayscale(1); }
+.body-btn.is-on { opacity: 1; filter: none; background: #e6f7e9; border-color: #6cc04a; }

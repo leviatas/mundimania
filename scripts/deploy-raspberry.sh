@@ -4,6 +4,8 @@
 #   curl -fsSL https://raw.githubusercontent.com/leviatas/mundimania/main/scripts/deploy-raspberry.sh | bash
 # o, si ya clonaste el repo:
 #   ./scripts/deploy-raspberry.sh
+# También se puede pasar el token sin que lo pregunte:
+#   curl -fsSL .../deploy-raspberry.sh | CLOUDFLARE_TUNNEL_TOKEN=eyJ... bash
 set -euo pipefail
 
 REPO_URL="${REPO_URL:-https://github.com/leviatas/mundimania.git}"
@@ -11,6 +13,12 @@ BRANCH="${BRANCH:-main}"
 APP_DIR="${APP_DIR:-$HOME/mundimania}"
 
 say() { printf '\n\033[1;35m▶ %s\033[0m\n' "$*"; }
+
+# 0) Herramientas básicas
+if ! command -v git >/dev/null 2>&1 || ! command -v curl >/dev/null 2>&1; then
+  say "Instalando git y curl…"
+  sudo apt-get update -qq && sudo apt-get install -y -qq git curl
+fi
 
 # 1) Docker
 if ! command -v docker >/dev/null 2>&1; then
@@ -39,19 +47,28 @@ if [ ! -f .env ]; then
   cp .env.example .env
   say "Creé .env a partir de .env.example"
 fi
+set_token() { sed -i "s|^CLOUDFLARE_TUNNEL_TOKEN=.*|CLOUDFLARE_TUNNEL_TOKEN=$1|" .env; }
 if ! grep -q '^CLOUDFLARE_TUNNEL_TOKEN=.\+' .env; then
-  echo
-  echo "Pegá el token del túnel de Cloudflare (Zero Trust > Networks > Tunnels > tu túnel > Docker)."
-  echo "Dejalo vacío para levantar solo en la red local."
-  read -r -p "Token: " TOKEN </dev/tty || TOKEN=""
-  if [ -n "$TOKEN" ]; then
-    sed -i "s|^CLOUDFLARE_TUNNEL_TOKEN=.*|CLOUDFLARE_TUNNEL_TOKEN=$TOKEN|" .env
+  if [ -n "${CLOUDFLARE_TUNNEL_TOKEN:-}" ]; then
+    set_token "$CLOUDFLARE_TUNNEL_TOKEN"
+    say "Token del túnel tomado de la variable CLOUDFLARE_TUNNEL_TOKEN"
+  elif ( : </dev/tty ) 2>/dev/null; then
+    echo
+    echo "Pegá el token del túnel de Cloudflare (el texto largo después de --token)."
+    echo "Dejalo vacío para levantar solo en la red local."
+    TOKEN=""
+    read -r -p "Token: " TOKEN </dev/tty || true
+    TOKEN="$(printf '%s' "$TOKEN" | tr -d '[:space:]')"
+    if [ -n "$TOKEN" ]; then set_token "$TOKEN"; fi
+  else
+    say "No pude preguntarte el token (no hay terminal interactiva)."
+    echo "  Cargalo en $APP_DIR/.env (línea CLOUDFLARE_TUNNEL_TOKEN=) y volvé a correr este script."
   fi
 fi
 
 # 4) Levantar
 PROFILE=""
-grep -q '^CLOUDFLARE_TUNNEL_TOKEN=.\+' .env && PROFILE="--profile tunnel"
+if grep -q '^CLOUDFLARE_TUNNEL_TOKEN=.\+' .env; then PROFILE="--profile tunnel"; fi
 say "Construyendo y levantando contenedores (la primera vez tarda unos minutos en la Raspberry)…"
 $DOCKER compose $PROFILE up -d --build
 $DOCKER image prune -f >/dev/null
@@ -60,5 +77,9 @@ PORT=$(grep -E '^WEB_PORT=' .env | cut -d= -f2); PORT=${PORT:-8080}
 IP=$(hostname -I 2>/dev/null | awk '{print $1}')
 say "¡Listo!"
 echo "  Red local:   http://${IP:-localhost}:$PORT"
-[ -n "$PROFILE" ] && echo "  Público:     el hostname que configuraste en el túnel de Cloudflare"
-echo "  Logs:        cd $APP_DIR && $DOCKER compose logs -f"
+if [ -n "$PROFILE" ]; then
+  echo "  Público:     el hostname que configuraste en el túnel de Cloudflare"
+else
+  echo "  ⚠ Sin túnel: no hay CLOUDFLARE_TUNNEL_TOKEN en $APP_DIR/.env, así que no es público todavía."
+fi
+echo "  Logs:        cd $APP_DIR && $DOCKER compose $PROFILE logs -f"

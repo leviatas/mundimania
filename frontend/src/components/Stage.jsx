@@ -68,7 +68,11 @@ export default function Stage({ engineRef, project, selectedId, running, onRun, 
       </div>
       <div className="stage-box">
         <canvas ref={canvasRef} className="stage-canvas" />
-        {!running && editable && !full && <div className="stage-hint">Arrastrá los objetos para ubicarlos</div>}
+        {!running && editable && !full && <div className="stage-hint">
+          {project?.stage && (project.stage.w > 1 || project.stage.h > 1)
+            ? 'Arrastrá los objetos o el fondo para moverte'
+            : 'Arrastrá los objetos para ubicarlos'}
+        </div>}
         {ask && (
           <form className="ask-box" onSubmit={submitAsk}>
             <input autoFocus value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder={ask.q} maxLength={100} />

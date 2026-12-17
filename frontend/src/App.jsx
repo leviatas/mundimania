@@ -290,6 +290,7 @@ export default function App() {
               onDelete={deleteSprite}
               onDuplicate={duplicateSprite}
               onBackground={(background) => commit((p) => ({ ...p, background }))}
+              onStageSize={(stage) => commit((p) => ({ ...p, stage }))}
             />
           </div>
         </section>

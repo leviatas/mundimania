@@ -14,6 +14,16 @@ const fmt = (v) => {
   return v == null ? '' : String(v);
 };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+/** Mundo del proyecto: la pantalla inicial más lo que se agranda hacia la derecha (w) y hacia arriba (h). */
+export const STAGE_MAX = { w: 5, h: 3 };
+export const stageSize = (p) => ({
+  w: clamp(Math.round(p?.stage?.w) || 1, 1, STAGE_MAX.w),
+  h: clamp(Math.round(p?.stage?.h) || 1, 1, STAGE_MAX.h),
+});
+const worldOf = (p) => {
+  const { w, h } = stageSize(p);
+  return { minX: -W / 2, maxX: -W / 2 + W * w, minY: -H / 2, maxY: -H / 2 + H * h };
+};
 const wrapDir = (d) => {
   let r = ((((d + 180) % 360) + 360) % 360) - 180;
   if (r === -180) r = 180;
@@ -205,8 +215,8 @@ export class Engine {
     this.keys = new Set();
     this.particles = [];
     this.pen = document.createElement('canvas');
-    this.pen.width = W * 2; this.pen.height = H * 2;
     this.penCtx = this.pen.getContext('2d');
+    this.editCam = { x: 0, y: 0 };
     this.selectedId = null;
     this.editable = true;
     this.tiltXY = { x: 0, y: 0 };
@@ -222,17 +232,43 @@ export class Engine {
     this.banner = null; this.flashColor = null; this.flashUntil = 0;
     this.shakeMag = 0;
     this.cam = { x: 0, y: 0 }; this.followed = null;
-    this.world = { minX: -W / 2, maxX: W / 2, minY: -H / 2, maxY: H / 2 };
+    this.applyWorld();
     this.timerStart = performance.now();
     this.answer = '';
     this.particles = [];
     this.penCtx.clearRect(0, 0, this.pen.width, this.pen.height);
   }
 
+  /** Ajusta el mundo al tamaño del escenario del proyecto (y la hoja del lápiz para que lo cubra entero). */
+  applyWorld() {
+    this.baseWorld = worldOf(this.project);
+    this.world = { ...this.baseWorld };
+    const b = this.baseWorld;
+    const big = b.maxX - b.minX > W || b.maxY - b.minY > H;
+    this.penScale = big ? 1 : 2;
+    const pw = (b.maxX - b.minX) * this.penScale, ph = (b.maxY - b.minY) * this.penScale;
+    if (this.pen.width !== pw || this.pen.height !== ph) { this.pen.width = pw; this.pen.height = ph; }
+  }
+
+  get bigWorld() {
+    const b = this.baseWorld;
+    return b.maxX - b.minX > W || b.maxY - b.minY > H;
+  }
+
+  /** Transforma el contexto del lápiz para dibujar con las mismas cuentas que el escenario. */
+  penTransform(c) {
+    const k = this.penScale, b = this.baseWorld;
+    c.setTransform(k, 0, 0, k, k * (-W / 2 - b.minX), k * (b.maxY - H / 2));
+  }
+
   // ---------- proyecto ----------
   setProject(project) {
     this.project = project;
-    if (!this.running && !this.halted) this.buildFromDesign();
+    if (!this.running && !this.halted) {
+      const b = this.baseWorld, n = worldOf(project);
+      if (!b || b.maxX !== n.maxX || b.maxY !== n.maxY) this.applyWorld();
+      this.buildFromDesign();
+    }
   }
 
   buildFromDesign() {
@@ -396,7 +432,7 @@ export class Engine {
   _bindPointer() {
     const c = this.canvas;
     c.style.touchAction = 'none';
-    let drag = null;
+    let drag = null, pan = null;
     this._onDown = (ev) => {
       audioUnlock();
       const p = this.toStage(ev);
@@ -409,17 +445,32 @@ export class Engine {
         drag = { s, dx: s.x - p.x, dy: s.y - p.y };
         c.setPointerCapture?.(ev.pointerId);
         this.cb.onSelect?.(s.templateId);
+      } else if (!this.halted && this.bigWorld) {
+        // arrastrar el fondo recorre el escenario grande
+        pan = { cx: ev.clientX, cy: ev.clientY, x: this.editCam.x, y: this.editCam.y };
+        c.setPointerCapture?.(ev.pointerId);
       }
     };
     this._onMove = (ev) => {
       const p = this.toStage(ev);
       this.pointer.x = p.x; this.pointer.y = p.y;
       if (drag) {
-        drag.s.setPos(Math.round(clamp(p.x + drag.dx, -W / 2, W / 2)), Math.round(clamp(p.y + drag.dy, -H / 2, H / 2)));
+        const w = this.baseWorld;
+        drag.s.setPos(Math.round(clamp(p.x + drag.dx, w.minX, w.maxX)), Math.round(clamp(p.y + drag.dy, w.minY, w.maxY)));
+      } else if (pan) {
+        const k = W / c.getBoundingClientRect().width;
+        this.panTo(pan.x - (ev.clientX - pan.cx) * k, pan.y + (ev.clientY - pan.cy) * k);
       }
+    };
+    this._onWheel = (ev) => {
+      if (this.running || this.halted || !this.bigWorld) return;
+      ev.preventDefault();
+      const dx = ev.shiftKey ? ev.deltaY : ev.deltaX, dy = ev.shiftKey ? 0 : ev.deltaY;
+      this.panTo(this.editCam.x + dx * 0.6, this.editCam.y - dy * 0.6);
     };
     this._onUp = () => {
       this.pointer.down = false;
+      pan = null;
       if (drag) {
         this.cb.onSpriteMoved?.(drag.s.templateId, drag.s.x, drag.s.y);
         drag = null;
@@ -427,6 +478,7 @@ export class Engine {
     };
     c.addEventListener('pointerdown', this._onDown);
     c.addEventListener('pointermove', this._onMove);
+    c.addEventListener('wheel', this._onWheel, { passive: false });
     window.addEventListener('pointerup', this._onUp);
     window.addEventListener('pointercancel', this._onUp);
   }
@@ -436,6 +488,7 @@ export class Engine {
     cancelAnimationFrame(this._raf);
     this.canvas.removeEventListener('pointerdown', this._onDown);
     this.canvas.removeEventListener('pointermove', this._onMove);
+    this.canvas.removeEventListener('wheel', this._onWheel);
     window.removeEventListener('pointerup', this._onUp);
     window.removeEventListener('pointercancel', this._onUp);
   }
@@ -444,7 +497,7 @@ export class Engine {
   penLine(s, ox, oy) {
     const c = this.penCtx;
     c.save();
-    c.scale(2, 2);
+    this.penTransform(c);
     c.strokeStyle = s.trailColor === 'rainbow' ? RAINBOW[Math.floor(performance.now() / 120) % RAINBOW.length] : s.trailColor;
     c.lineWidth = s.trailWidth;
     c.lineCap = 'round';
@@ -514,7 +567,8 @@ export class Engine {
       flash: (c) => { E.flashColor = c === 'rainbow' ? RAINBOW[Math.floor(Math.random() * RAINBOW.length)] : c; E.flashUntil = performance.now() + 250; },
       follow: (s) => {
         E.followed = s;
-        E.world = s ? { minX: -2000, maxX: 2000, minY: -H / 2, maxY: 1000 } : { minX: -W / 2, maxX: W / 2, minY: -H / 2, maxY: H / 2 };
+        // con escenario de una sola pantalla se mantiene el mundo amplio de siempre; si lo agrandaron, se usa ese tamaño
+        E.world = s && !E.bigWorld ? { minX: -2000, maxX: 2000, minY: -H / 2, maxY: 1000 } : { ...E.baseWorld };
       },
       addScore: (v) => { E.score += v; E.hud.score = true; },
       setScore: (v) => { E.score = v; E.hud.score = true; },
@@ -560,9 +614,17 @@ export class Engine {
       const ty = clamp(this.followed.y, w.minY + H / 2, w.maxY - H / 2);
       this.cam.x += (tx - this.cam.x) * 0.15;
       this.cam.y += (ty - this.cam.y) * 0.15;
-    } else if (!this.running) {
-      this.cam.x = 0; this.cam.y = 0;
+    } else if (!this.running && !this.halted) {
+      this.panTo(this.editCam.x, this.editCam.y);
+      this.cam.x = this.editCam.x; this.cam.y = this.editCam.y;
     }
+  }
+
+  /** Mueve la vista del modo edición sin salirse del escenario. */
+  panTo(x, y) {
+    const w = this.baseWorld;
+    this.editCam.x = Math.round(clamp(x, 0, w.maxX - w.minX - W));
+    this.editCam.y = Math.round(clamp(y, 0, w.maxY - w.minY - H));
   }
 
   stepPhysics() {
@@ -638,7 +700,7 @@ export class Engine {
   drawSprite(c, s, onPen = false) {
     const fs = (BASE_FONT * s.size) / 100;
     c.save();
-    if (onPen) c.setTransform(2, 0, 0, 2, 0, 0);
+    if (onPen) this.penTransform(c);
     c.translate(W / 2 + s.x, H / 2 - s.y);
     if (s.rotation === 'all') c.rotate(((s.dir - 90) * Math.PI) / 180);
     else if (s.rotation === 'lr' && s.dir < 0) c.scale(-1, 1);
@@ -719,7 +781,7 @@ export class Engine {
       this.shakeMag *= 0.88;
     } else this.shakeMag = 0;
     c.translate(-this.cam.x + sx, this.cam.y + sy);
-    c.drawImage(this.pen, 0, 0, W, H);
+    { const b = this.baseWorld; c.drawImage(this.pen, W / 2 + b.minX, H / 2 - b.maxY, b.maxX - b.minX, b.maxY - b.minY); }
     for (const s of this.sprites) if (s.visible) this.drawSprite(c, s);
 
     // selección en modo edición
@@ -758,6 +820,7 @@ export class Engine {
 
     // HUD
     this.drawHud(c);
+    if (!this.running && !this.halted && this.bigWorld) this.drawMiniMap(c);
 
     if (this.flashColor && performance.now() < this.flashUntil) {
       c.globalAlpha = (this.flashUntil - performance.now()) / 250 * 0.6;
@@ -781,6 +844,26 @@ export class Engine {
         c.restore();
       }
     }
+  }
+
+  /** Mapita abajo a la derecha: todo el escenario, la parte que se ve y dónde está cada objeto. */
+  drawMiniMap(c) {
+    const b = this.baseWorld, ww = b.maxX - b.minX, wh = b.maxY - b.minY;
+    const k = Math.min(110 / ww, 70 / wh);
+    const mw = ww * k, mh = wh * k, mx = W - mw - 10, my = H - mh - 10;
+    c.save();
+    c.fillStyle = 'rgba(20,20,50,0.45)';
+    c.beginPath(); c.roundRect(mx - 3, my - 3, mw + 6, mh + 6, 6); c.fill();
+    c.fillStyle = 'rgba(255,255,255,0.18)';
+    c.fillRect(mx, my, mw, mh);
+    c.fillStyle = '#ffd93d';
+    for (const s of this.sprites) {
+      if (!s.visible) continue;
+      c.beginPath(); c.arc(mx + (s.x - b.minX) * k, my + (b.maxY - s.y) * k, 2, 0, Math.PI * 2); c.fill();
+    }
+    c.strokeStyle = '#fff'; c.lineWidth = 1.5;
+    c.strokeRect(mx + this.cam.x * k, my + (wh - H - this.cam.y) * k, W * k, H * k);
+    c.restore();
   }
 
   drawHud(c) {

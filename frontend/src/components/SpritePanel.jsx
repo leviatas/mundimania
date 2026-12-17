@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import EmojiPicker from './EmojiPicker.jsx';
 import { BACKGROUNDS } from '../blocks/registry.js';
+import { stageSize, STAGE_MAX } from '../engine/engine.js';
 
 function NumField({ label, value, onChange, step = 1 }) {
   return (
@@ -12,7 +13,34 @@ function NumField({ label, value, onChange, step = 1 }) {
   );
 }
 
-export default function SpritePanel({ project, selectedId, onSelect, onAdd, onUpdate, onDelete, onDuplicate, onBackground }) {
+function Stepper({ icon, label, value, max, onChange }) {
+  return (
+    <div className="stepper" aria-label={label}>
+      <span className="stepper-label">{icon} {label}</span>
+      <button className="btn-small" disabled={value <= 1} onClick={() => onChange(value - 1)} aria-label={`Achicar ${label}`}>−</button>
+      <b className="stepper-val">{value}</b>
+      <button className="btn-small" disabled={value >= max} onClick={() => onChange(value + 1)} aria-label={`Agrandar ${label}`}>+</button>
+    </div>
+  );
+}
+
+// Cuántas pantallas mide el escenario: crece hacia la derecha (ancho) y hacia arriba (alto).
+function StageSizeRow({ size, onChange }) {
+  return (
+    <div className="bg-row">
+      <span className="label">Tamaño del escenario (en pantallas)</span>
+      <div className="stage-size">
+        <Stepper icon="➡️" label="ancho" value={size.w} max={STAGE_MAX.w} onChange={(w) => onChange({ ...size, w })} />
+        <Stepper icon="⬆️" label="alto" value={size.h} max={STAGE_MAX.h} onChange={(h) => onChange({ ...size, h })} />
+      </div>
+      {(size.w > 1 || size.h > 1) && (
+        <span className="label stage-size-tip">Arrastrá el fondo para recorrerlo. Para que la cámara se mueva al jugar, usá el bloque “cámara sigue a este objeto”.</span>
+      )}
+    </div>
+  );
+}
+
+export default function SpritePanel({ project, selectedId, onSelect, onAdd, onUpdate, onDelete, onDuplicate, onBackground, onStageSize }) {
   const [picker, setPicker] = useState(null); // 'add' | 'costume'
   const sel = project.sprites.find((s) => s.id === selectedId);
 
@@ -76,6 +104,8 @@ export default function SpritePanel({ project, selectedId, onSelect, onAdd, onUp
           ))}
         </div>
       </div>
+
+      <StageSizeRow size={stageSize(project)} onChange={onStageSize} />
 
       {picker && (
         <EmojiPicker

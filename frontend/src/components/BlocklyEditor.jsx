@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Blockly, registerBlocks, buildToolbox, theme } from '../blocks/setup.js';
+import { BLOCKS } from '../blocks/defs.js';
 
 registerBlocks();
 
@@ -80,7 +81,7 @@ export default function BlocklyEditor({ sprite, loadKey, variables, onChange, on
       grid: { spacing: 40, length: 3, colour: '#dfe4f6', snap: false },
     });
     wsRef.current = ws;
-    if (import.meta.env.DEV) window.__ws = ws; // para pruebas automáticas
+    if (import.meta.env.DEV) { window.__ws = ws; window.__blocklySer = Blockly.serialization; } // para pruebas automáticas
     ws.addChangeListener(Blockly.Events.disableOrphans);
     ws.addChangeListener((e) => {
       if (e.isUiEvent) return;
@@ -169,6 +170,19 @@ export default function BlocklyEditor({ sprite, loadKey, variables, onChange, on
       },
       /** Agrega programas copiados debajo de los que ya hay. Devuelve cuántos programas pegó. */
       pasteAll: (clip) => pasteInto(wsRef.current, clip),
+      /** El área de bloques de Blockly (para el tutorial). */
+      workspace: () => wsRef.current,
+      /** Agrega un bloque suelto (desde el manual) en la parte visible del área de trabajo. */
+      addBlock: (type) => {
+        const ws = wsRef.current, d = BLOCKS.find((x) => x.type === type);
+        if (!ws || !d) return false;
+        const inputs = {};
+        for (const a of d.args || []) if (a._shadow) inputs[a.name] = { shadow: a._shadow };
+        const m = ws.getMetricsManager().getViewMetrics(true);
+        const b = Blockly.serialization.blocks.append({ type, inputs, x: m.left + 40, y: m.top + 40 }, ws);
+        b.select?.();
+        return true;
+      },
     };
   }
 

@@ -4,7 +4,11 @@ import Stage from './components/Stage.jsx';
 import SpritePanel from './components/SpritePanel.jsx';
 import Gallery from './components/Gallery.jsx';
 import ShareDialog from './components/ShareDialog.jsx';
-import Tour, { tourDone } from './components/Tour.jsx';
+import Tour, { tourDone, markDone as markHelpSeen } from './components/Tour.jsx';
+import Tutorial from './components/Tutorial.jsx';
+import Manual from './components/Manual.jsx';
+import HelpMenu from './components/HelpMenu.jsx';
+import { helpBus } from './blocks/docs.js';
 import { generateCode } from './blocks/setup.js';
 import { registry } from './blocks/registry.js';
 import {
@@ -42,7 +46,12 @@ export default function App() {
   const [loading, setLoading] = useState(!!route);
   const [whoOpen, setWhoOpen] = useState(false);
   const [clip, setClip] = useState(readClip);
-  const [tour, setTour] = useState(() => !playMode && !tourDone());
+  const [tour, setTour] = useState(false);
+  // ayuda: la primera vez aparece la bienvenida con el tutorial, el recorrido y el manual
+  const [help, setHelp] = useState(() => (!playMode && !tourDone() ? 'welcome' : null));
+  const [helpPulse, setHelpPulse] = useState(false);
+  const [tutorial, setTutorial] = useState(false);
+  const [manual, setManual] = useState(null); // { focus?: tipo de bloque }
 
   // cerrar el selector de objeto al tocar afuera
   useEffect(() => {
@@ -213,6 +222,45 @@ export default function App() {
 
   const selected = project.sprites.find((s) => s.id === selectedId) || project.sprites[0];
 
+  // ---------- ayuda: bienvenida, tutorial, recorrido y manual ----------
+  useEffect(() => {
+    helpBus.open = (type) => setManual({ focus: type });
+    return () => { helpBus.open = null; };
+  }, []);
+  const pickHelp = (what) => {
+    const first = help === 'welcome';
+    markHelpSeen();
+    setHelp(null);
+    setHelpPulse(false);
+    if (what === 'tutorial') setTutorial(first && !route ? 'first' : true);
+    if (what === 'tour') setTour(true);
+    if (what === 'manual') setManual({});
+  };
+  const closeWelcome = () => {
+    markHelpSeen();
+    setHelp(null);
+    setHelpPulse(true);
+    notify('Cuando quieras, tocá ❓ arriba: ahí están el tutorial, el recorrido y el manual');
+  };
+  /** Empieza el proyecto del tutorial. Devuelve el id del gato (o null si el usuario no quiso). */
+  const startTutorial = () => {
+    if (tutorial !== 'first' && !confirmReplace()) return null;
+    const p = newProject();
+    const cat = p.sprites[0];
+    Object.assign(cat, { x: -150, y: -100, blocks: null });
+    replaceProject({ ...p, title: 'Mi primer juego', background: 'pasto', author: getAuthor() });
+    history.replaceState(null, '', '#/');
+    return cat.id;
+  };
+  const addBlockFromManual = (type) => {
+    setManual(null);
+    setView('code');
+    // en celular el editor tiene que estar visible antes de agregar el bloque
+    setTimeout(() => {
+      if (editorRef.current?.addBlock(type)) notify(`➕ Agregué el bloque a ${selected?.name}. Encastralo donde lo necesites.`);
+    }, 120);
+  };
+
   // ---------- copiar y pegar todos los programas de un objeto ----------
   const copyPrograms = () => {
     const c = editorRef.current?.copyAll();
@@ -265,7 +313,7 @@ export default function App() {
         <div className="top-actions">
           <button className="btn-run sm-only" onClick={run} aria-label="Empezar">▶</button>
           <button className="btn-stop sm-only" onClick={stop} aria-label="Detener">■</button>
-          <button className="btn-top btn-help" aria-label="Guía" title="Ver la guía" onClick={() => setTour(true)}>❓</button>
+          <button className={`btn-top btn-help ${helpPulse ? 'is-pulse' : ''}`} aria-label="Ayuda" title="Tutorial, recorrido y manual" onClick={() => { setHelpPulse(false); setHelp('menu'); }}>❓</button>
           <button className="btn-top" aria-label="Proyectos" onClick={() => setModal('gallery')}>📂<span> Proyectos</span></button>
           <button className="btn-top accent" aria-label="Guardar" onClick={() => setModal('share')}>💾<span> Guardar</span></button>
         </div>
@@ -356,6 +404,10 @@ export default function App() {
           onChangeMeta={(m) => commit((p) => ({ ...p, ...m }))} />
       )}
       {tour && <Tour setView={setView} onClose={() => { setTour(false); setView('code'); }} />}
+      {help && <HelpMenu welcome={help === 'welcome'} onPick={pickHelp} onClose={help === 'welcome' ? closeWelcome : () => setHelp(null)} />}
+      {manual && <Manual focus={manual.focus} onClose={() => setManual(null)} onUse={addBlockFromManual} />}
+      {tutorial && <Tutorial project={project} engineRef={engineRef} editorRef={editorRef} setView={setView}
+        onStart={startTutorial} onManual={() => setManual({})} onClose={() => { setTutorial(false); setView('code'); }} />}
       {toast && <div className={`toast toast-${toast.kind}`} key={toast.id}>{toast.msg}</div>}
     </div>
   );

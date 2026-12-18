@@ -43,7 +43,15 @@ mkdir -p "$RUNNER_DIR"
 cd "$RUNNER_DIR"
 
 say "Descargando la última versión del agente de GitHub Actions ($ARCH)…"
-VERSION=$(curl -fsSL https://api.github.com/repos/actions/runner/releases/latest | grep -m1 '"tag_name"' | sed -E 's/.*"v([^"]+)".*/\1/')
+# github.com/.../releases/latest redirige a .../tag/vX.Y.Z: de ahí sale la versión
+LATEST_URL=$(curl -fsSL -o /dev/null -w '%{url_effective}' https://github.com/actions/runner/releases/latest || true)
+VERSION="${LATEST_URL##*/v}"
+case "$VERSION" in [0-9]*.[0-9]*) ;; *) VERSION="" ;; esac
+if [ -z "$VERSION" ]; then
+  # plan B: la API (se lee entera antes de buscar, para no cortarle la salida a curl)
+  JSON=$(curl -fsSL https://api.github.com/repos/actions/runner/releases/latest || true)
+  VERSION=$(printf '%s' "$JSON" | sed -nE '/"tag_name"/{s/.*"tag_name": *"v([^"]+)".*/\1/p;q}')
+fi
 [ -n "$VERSION" ] || { echo "No pude averiguar la versión del agente" >&2; exit 1; }
 curl -fsSL -o runner.tar.gz "https://github.com/actions/runner/releases/download/v$VERSION/actions-runner-linux-$ARCH-$VERSION.tar.gz"
 tar xzf runner.tar.gz && rm runner.tar.gz

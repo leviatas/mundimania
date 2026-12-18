@@ -89,7 +89,8 @@ class Sprite {
   /** Avanza la animación del cuerpo según cuánto se movió desde el último cuadro. */
   stepAnim(running) {
     const a = this.anim;
-    const dx = this._x - a.lx, dy = this._y - a.ly;
+    const cx = this._carry?.x || 0;
+    const dx = this._x - a.lx - cx, dy = this._y - a.ly;
     let d = Math.hypot(dx, dy);
     if (d > 60) d = 0; // un salto de posición (teletransporte) no es caminar
     a.lx = this._x; a.ly = this._y;
@@ -661,9 +662,18 @@ export class Engine {
 
   stepPhysics() {
     const w = this.world;
+    // objetos sin física que tienen velocidad se mueven primero (así llevan a los que están arriba)
+    for (const s of this.sprites) if (!s.physics && (s.vx || s.vy)) s.setPos(s.x + s.vx, s.y + s.vy);
     const solids = this.sprites.filter((s) => s.solid && s.visible && !s.deleted);
+    // cuánto se movió cada plataforma desde el cuadro anterior (con velocidad, deslizar, ir a…)
+    for (const p of solids) {
+      const m = p._lastPhys;
+      p._moved = m && m.run === this.runId ? { x: p.x - m.x, y: p.y - m.y } : { x: 0, y: 0 };
+      if (Math.abs(p._moved.x) > 60 || Math.abs(p._moved.y) > 60) p._moved = { x: 0, y: 0 }; // saltó de lugar
+    }
     for (const s of this.sprites) {
       if (!s.physics || s.deleted) continue;
+      s._carry = null;
       const { hw, hh } = s.ext;
       const prevBottom = s.y - hh;
       s.vy = clamp(s.vy - s.gravity, -40, 40);
@@ -682,14 +692,16 @@ export class Engine {
       for (const p of solids) {
         if (p === s) continue;
         const pb = p.bbox();
-        const overlapX = nx + hw * 0.7 > pb.l && nx - hw * 0.7 < pb.r;
+        const mv = p.physics ? { x: 0, y: 0 } : p._moved;
+        // se compara con donde estaba la plataforma antes de moverse en este cuadro
+        const overlapX = nx + hw * 0.7 > pb.l - mv.x && nx - hw * 0.7 < pb.r - mv.x;
         if (!overlapX) continue;
-        // aterrizar arriba de la plataforma
-        if (s.vy <= 0 && prevBottom >= pb.t - 1 && ny - hh <= pb.t) {
+        // aterrizar arriba de la plataforma (y viajar con ella si se mueve)
+        if (s.vy <= 0 && prevBottom >= pb.t - mv.y - 1 && ny - hh <= pb.t) {
           ny = pb.t + hh;
           s.vy = Math.abs(s.vy) > 2.5 ? -s.vy * s.bounciness : 0;
           s.onGround = true;
-          if (p.vx && !p.physics) nx += p.vx; // plataformas que se mueven
+          if (mv.x) { nx += mv.x; s._carry = { x: mv.x }; }
         } else if (s.vy > 0 && s.y + hh <= pb.b + 1 && ny + hh >= pb.b) {
           // golpe de cabeza
           ny = pb.b - hh;
@@ -700,8 +712,7 @@ export class Engine {
       if (Math.abs(s.vx) < 0.05) s.vx = 0;
       s.setPos(nx, ny);
     }
-    // objetos "sólidos" sin física que tienen velocidad se mueven igual
-    for (const s of this.sprites) if (!s.physics && (s.vx || s.vy)) s.setPos(s.x + s.vx, s.y + s.vy);
+    for (const p of solids) p._lastPhys = { x: p.x, y: p.y, run: this.runId };
   }
 
   checkHits() {

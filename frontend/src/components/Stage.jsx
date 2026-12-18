@@ -22,6 +22,7 @@ export default function Stage({ engineRef, project, selectedId, running, onRun, 
       onAsk: (q) => new Promise((resolve) => { setAnswer(''); setAsk({ q, resolve }); }),
     });
     engineRef.current = eng;
+    if (import.meta.env.DEV) window.__engine = eng; // para pruebas automáticas
     return () => { eng.destroy(); engineRef.current = null; };
   }, [engineRef]);
 

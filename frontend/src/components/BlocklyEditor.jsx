@@ -11,6 +11,35 @@ function showProgramsTopLeft(ws) {
   ws.scroll(20 - box.left * k, 20 - box.top * k);
 }
 
+/** Pega programas copiados de otro objeto (o de otro proyecto) debajo de los que ya hay. */
+function pasteInto(ws, clip) {
+  if (!ws || !clip?.blocks?.length) return 0;
+  // las variables se buscan por nombre: si ya existe una igual se usa esa
+  let json = JSON.stringify(clip.blocks);
+  const vm = ws.getVariableMap();
+  for (const v of clip.variables || []) {
+    let mine = vm.getVariable(v.name, v.type || '');
+    if (!mine) mine = vm.createVariable(v.name, v.type || '', v.id && !vm.getVariableById(v.id) ? v.id : undefined);
+    if (v.id && mine.getId() !== v.id) json = json.split(JSON.stringify(v.id)).join(JSON.stringify(mine.getId()));
+  }
+  const blocks = JSON.parse(json);
+  const tops = ws.getTopBlocks(false);
+  const box = tops.length ? ws.getBlocksBoundingBox() : null;
+  const minX = Math.min(...blocks.map((b) => b.x || 0));
+  const minY = Math.min(...blocks.map((b) => b.y || 0));
+  const baseX = box ? box.left : 20, baseY = box ? box.bottom + 60 : 20;
+  Blockly.Events.setGroup(true);
+  try {
+    for (const b of blocks) {
+      Blockly.serialization.blocks.append({ ...b, x: baseX + (b.x || 0) - minX, y: baseY + (b.y || 0) - minY }, ws);
+    }
+  } finally {
+    Blockly.Events.setGroup(false);
+  }
+  showProgramsTopLeft(ws);
+  return blocks.length;
+}
+
 const isCompact = () => window.innerWidth < 600 || window.innerHeight < 520;
 
 /**
@@ -131,6 +160,15 @@ export default function BlocklyEditor({ sprite, loadKey, variables, onChange, on
       redo: () => wsRef.current?.undo(true),
       cleanUp: () => wsRef.current?.cleanUp(),
       resize: () => wsRef.current && Blockly.svgResize(wsRef.current),
+      /** Copia de los programas del objeto que se está editando (para pegarlos en otro). */
+      copyAll: () => {
+        const ws = wsRef.current;
+        if (!ws) return null;
+        const state = Blockly.serialization.workspaces.save(ws);
+        return { blocks: state.blocks?.blocks || [], variables: state.variables || [] };
+      },
+      /** Agrega programas copiados debajo de los que ya hay. Devuelve cuántos programas pegó. */
+      pasteAll: (clip) => pasteInto(wsRef.current, clip),
     };
   }
 

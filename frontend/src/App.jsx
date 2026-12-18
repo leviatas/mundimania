@@ -4,6 +4,7 @@ import Stage from './components/Stage.jsx';
 import SpritePanel from './components/SpritePanel.jsx';
 import Gallery from './components/Gallery.jsx';
 import ShareDialog from './components/ShareDialog.jsx';
+import Tour, { tourDone } from './components/Tour.jsx';
 import { generateCode } from './blocks/setup.js';
 import { registry } from './blocks/registry.js';
 import {
@@ -15,6 +16,9 @@ const COMPACT_MQ = '(max-width: 899px), (max-height: 520px)';
 
 const KEYMAP = { ' ': 'space', ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
 const keyName = (e) => KEYMAP[e.key] || (/^[a-z0-9]$/i.test(e.key) ? e.key.toLowerCase() : null);
+
+const LS_CLIP = 'mundimania:clipboard';
+const readClip = () => { try { return JSON.parse(localStorage.getItem(LS_CLIP)); } catch { return null; } };
 
 function parseHash() {
   const m = location.hash.match(/^#\/(p|play)\/([A-Za-z0-9_-]{4,20})/);
@@ -37,6 +41,8 @@ export default function App() {
   const [full, setFull] = useState(playMode);
   const [loading, setLoading] = useState(!!route);
   const [whoOpen, setWhoOpen] = useState(false);
+  const [clip, setClip] = useState(readClip);
+  const [tour, setTour] = useState(() => !playMode && !tourDone());
 
   // cerrar el selector de objeto al tocar afuera
   useEffect(() => {
@@ -207,6 +213,26 @@ export default function App() {
 
   const selected = project.sprites.find((s) => s.id === selectedId) || project.sprites[0];
 
+  // ---------- copiar y pegar todos los programas de un objeto ----------
+  const copyPrograms = () => {
+    const c = editorRef.current?.copyAll();
+    if (!c?.blocks.length) { notify(`${selected?.name} todavía no tiene programas para copiar`); return; }
+    const data = { ...c, from: selected.name, emoji: selected.costumes[selected.costume] || '' };
+    setClip(data);
+    try { localStorage.setItem(LS_CLIP, JSON.stringify(data)); } catch { /* sin espacio */ }
+    notify(`📋 Copiaste ${c.blocks.length === 1 ? 'el programa' : `los ${c.blocks.length} programas`} de ${data.emoji} ${data.from}. Elegí otro objeto y tocá 📥 para pegar.`);
+  };
+  const pastePrograms = () => {
+    if (!clip) { notify('Primero copiá los programas de un objeto con 📋'); return; }
+    try {
+      const n = editorRef.current?.pasteAll(clip) || 0;
+      notify(`📥 ${selected?.name} ahora tiene ${n === 1 ? 'el programa' : `los ${n} programas`} de ${clip.emoji} ${clip.from}`);
+    } catch (e) {
+      console.error(e);
+      notify('No se pudieron pegar esos programas 😢', 'error');
+    }
+  };
+
   // ---------- modo "solo jugar" ----------
   if (playMode) {
     return (
@@ -239,6 +265,7 @@ export default function App() {
         <div className="top-actions">
           <button className="btn-run sm-only" onClick={run} aria-label="Empezar">▶</button>
           <button className="btn-stop sm-only" onClick={stop} aria-label="Detener">■</button>
+          <button className="btn-top btn-help" aria-label="Guía" title="Ver la guía" onClick={() => setTour(true)}>❓</button>
           <button className="btn-top" aria-label="Proyectos" onClick={() => setModal('gallery')}>📂<span> Proyectos</span></button>
           <button className="btn-top accent" aria-label="Guardar" onClick={() => setModal('share')}>💾<span> Guardar</span></button>
         </div>
@@ -258,6 +285,11 @@ export default function App() {
               <button onClick={() => editorRef.current?.undo()} title="Deshacer" aria-label="Deshacer">↶</button>
               <button onClick={() => editorRef.current?.redo()} title="Rehacer" aria-label="Rehacer">↷</button>
               <button onClick={() => editorRef.current?.cleanUp()} title="Ordenar bloques" aria-label="Ordenar bloques">🧹</button>
+            </div>
+            <div className="pane-tools copy-tools">
+              <button onClick={copyPrograms} title={`Copiar todos los programas de ${selected?.name}`} aria-label="Copiar programas">📋</button>
+              <button onClick={pastePrograms} disabled={!clip}
+                title={clip ? `Pegar los programas de ${clip.from}` : 'Pegar programas (primero copiá con 📋)'} aria-label="Pegar programas">📥</button>
             </div>
           </div>
           {whoOpen && (
@@ -323,6 +355,7 @@ export default function App() {
         <ShareDialog project={project} serverId={serverId} onClose={() => setModal(null)} onSave={onSave}
           onChangeMeta={(m) => commit((p) => ({ ...p, ...m }))} />
       )}
+      {tour && <Tour setView={setView} onClose={() => { setTour(false); setView('code'); }} />}
       {toast && <div className={`toast toast-${toast.kind}`} key={toast.id}>{toast.msg}</div>}
     </div>
   );

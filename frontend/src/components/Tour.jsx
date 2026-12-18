@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import VoiceButton from './VoiceButton.jsx';
 
 const LS_TOUR = 'mundimania:tour-done';
 export const tourDone = () => { try { return !!localStorage.getItem(LS_TOUR); } catch { return true; } };
-const markDone = () => { try { localStorage.setItem(LS_TOUR, '1'); } catch { /* sin espacio */ } };
+export const markDone = () => { try { localStorage.setItem(LS_TOUR, '1'); } catch { /* sin espacio */ } };
 
 /**
  * Pasos del recorrido. `target`: selectores CSS (se usa el primero que se vea).
@@ -25,12 +26,14 @@ const STEPS = [
     text: 'Acá pasa todo. Antes de empezar, arrastrá los objetos para ubicarlos. En tablet y celular aparecen flechas y botones para jugar.' },
   { target: ['.sprite-list'], view: 'sprites', emoji: '🦊', title: 'Objetos y fondos',
     text: 'Agregá personajes con ➕, cambiales el nombre, el tamaño, los disfraces y elegí el fondo. Con 🧍 les ponés o sacás el cuerpo.' },
+  { target: ['.stage-size'], view: 'sprites', emoji: '🗺️', title: 'Escenario más grande',
+    text: 'Con + y − en "Tamaño del escenario" el mundo crece varias pantallas a lo ancho y a lo alto. Arrastrá el fondo para recorrerlo y usá el bloque "cámara sigue a este objeto" para que la pantalla siga al personaje.' },
   { target: ['.btn-top[aria-label="Proyectos"]'], emoji: '📂', title: 'Proyectos y ejemplos',
     text: 'Abrí ejemplos para inspirarte, mirá lo que hicieron otros chicos o empezá un proyecto nuevo.' },
   { target: ['.btn-top[aria-label="Guardar"]'], emoji: '💾', title: 'Guardar y compartir',
     text: 'Tu trabajo se guarda solo en este dispositivo. Con 💾 lo subís y te da un link para compartirlo.' },
   { emoji: '🚀', title: '¡A crear!',
-    text: 'Si querés ver esta guía otra vez, tocá ❓ arriba.' },
+    text: 'Tocá ❓ arriba cuando quieras: ahí está el tutorial para hacer tu primer juego paso a paso, este recorrido y el manual con todos los bloques.' },
 ];
 
 const visible = (el) => {
@@ -38,6 +41,13 @@ const visible = (el) => {
   const r = el.getBoundingClientRect();
   return r.width > 4 && r.height > 4 && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth
     && getComputedStyle(el).visibility !== 'hidden';
+};
+/** Si lo que hay que señalar quedó fuera de la vista (p. ej. abajo en el panel), lo trae a la vista. */
+const reveal = (sels) => {
+  for (const s of sels || []) {
+    const el = [...document.querySelectorAll(s)].find((e) => { const r = e.getBoundingClientRect(); return r.width > 4 && r.height > 4; });
+    if (el) { el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); return; }
+  }
 };
 const findTarget = (sels) => {
   for (const s of sels || []) {
@@ -69,7 +79,7 @@ export default function Tour({ onClose, setView }) {
 
   useEffect(() => {
     measure();
-    const t = setTimeout(measure, 250); // después de cambiar de pestaña
+    const t = setTimeout(() => { reveal(step.target); measure(); }, 250); // después de cambiar de pestaña
     window.addEventListener('resize', measure);
     return () => { clearTimeout(t); window.removeEventListener('resize', measure); };
   }, [measure]);
@@ -116,6 +126,7 @@ export default function Tour({ onClose, setView }) {
         : <div className="tour-dim" />}
       <div className="tour-card" ref={cardRef} key={i}>
         <div className="tour-emoji">{step.emoji}</div>
+        <div className="tour-voice"><VoiceButton text={`${step.title}. ${step.text}`} /></div>
         <h3>{step.title}</h3>
         <p>{step.text}</p>
         <div className="tour-dots">{STEPS.map((_, j) => <span key={j} className={j === i ? 'is-on' : ''} />)}</div>

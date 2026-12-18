@@ -398,5 +398,96 @@ button.card .card-title { padding-bottom: 10px; }
 .tour-actions button { height: 44px; padding: 0 16px; font-weight: 900; font-size: 16px; }
 .tour-skip { border: 0; background: none; color: var(--muted); padding: 0 6px !important; }
 .btn-help { font-size: 18px; }
-/* celulares muy angostos: no entra el botón de la guía en la barra de arriba */
-@media (max-width: 370px) { .btn-help { display: none; } }
+@keyframes help-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 191, 0, .9); } 50% { box-shadow: 0 0 0 8px rgba(255, 191, 0, 0); } }
+.btn-help.is-pulse { animation: help-pulse 1.4s ease-in-out infinite; background: var(--accent); }
+.tour-voice { position: absolute; top: 10px; right: 10px; }
+
+/* celulares muy angostos: el nombre del proyecto se cambia desde 💾, así entran todos los botones */
+@media (max-width: 370px) {
+  .title-input { display: none; }
+  .top-actions { gap: 4px; }
+  .top-actions .btn-top { min-width: 38px; padding: 0 6px; }
+}
+
+/* ---------- botón de voz ---------- */
+.voice-btn { height: 34px; padding: 0 10px; border-radius: 17px; border: 2px solid var(--line); background: #fff; font-weight: 800; font-size: 14px; white-space: nowrap; flex: none; }
+.voice-btn.is-on { background: #e9f9ef; border-color: var(--go); }
+
+/* ---------- centro de ayuda / bienvenida ---------- */
+.help-menu { display: flex; flex-direction: column; gap: 10px; }
+.help-intro { display: flex; gap: 10px; align-items: flex-start; }
+.help-intro p { margin: 0; flex: 1; font-size: 16px; line-height: 1.4; }
+.help-opt { display: flex; gap: 14px; align-items: center; text-align: left; padding: 14px; border-radius: 16px; border: 2px solid var(--line); background: #f7f8ff; }
+.help-opt:hover, .help-opt:focus-visible { border-color: var(--primary); background: #fff; }
+.help-opt b { display: block; font-size: 17px; }
+.help-opt small { display: block; color: var(--muted); font-size: 14px; margin-top: 2px; line-height: 1.3; }
+.ho-emoji { font-size: 34px; flex: none; }
+.help-later { height: 44px; border: 0; background: none; color: var(--muted); font-weight: 800; }
+
+/* ---------- tutorial interactivo ---------- */
+.tut-ring { position: fixed; z-index: 95; border-radius: 14px; border: 4px solid var(--accent); pointer-events: none;
+  box-shadow: 0 0 0 4px rgba(255,191,0,.35); animation: tut-ring 1.2s ease-in-out infinite; transition: all .2s; }
+@keyframes tut-ring { 50% { box-shadow: 0 0 0 10px rgba(255,191,0,0); } }
+.tut-card { position: fixed; z-index: 96; right: 16px; bottom: 16px; width: min(420px, calc(100vw - 24px)); background: #fff; border-radius: 20px;
+  padding: 12px 14px 12px; box-shadow: 0 12px 40px rgba(20,20,60,.35); border: 3px solid var(--primary); animation: pop .2s; }
+.tut-card.at-top { bottom: auto; top: 64px; }
+.tut-card.is-done { border-color: var(--go); }
+.tut-head { display: flex; align-items: center; gap: 8px; }
+.tut-emoji { font-size: 30px; line-height: 1; flex: none; }
+.tut-titles { flex: 1; min-width: 0; }
+.tut-titles small { color: var(--muted); font-weight: 800; }
+.tut-card h3 { margin: 0; font-size: 18px; color: var(--primary); }
+.tut-card.is-done h3 { color: #1e9e55; }
+.tut-card p { margin: 8px 0 10px; font-size: 15.5px; line-height: 1.4; }
+.tut-x { width: 34px; height: 34px; flex: none; border: 0; border-radius: 10px; background: #f0f2fb; font-weight: 900; }
+.tut-bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin: 8px 0 10px; }
+.tut-bar span { display: block; height: 100%; background: var(--go); transition: width .3s; }
+.tut-actions { display: flex; align-items: center; gap: 8px; }
+.tut-actions button { height: 42px; padding: 0 14px; font-weight: 900; }
+.tut-skip { border: 0; background: none; color: var(--muted); }
+.tut-mini { position: fixed; z-index: 96; right: 16px; bottom: 16px; height: 44px; padding: 0 16px; border-radius: 22px; border: 0;
+  background: var(--primary); color: #fff; font-weight: 900; box-shadow: 0 6px 20px rgba(20,20,60,.35); }
+.tut-mini.at-top { bottom: auto; top: 64px; }
+@media (max-width: 899px), (max-height: 520px) {
+  .tut-card, .tut-mini { right: 8px; bottom: calc(var(--tabbar) + 8px + var(--safe-b)); }
+  .tut-card { left: 8px; width: auto; max-width: 520px; margin-left: auto; }
+  .tut-card.at-top, .tut-mini.at-top { top: 56px; }
+  .tut-card p { font-size: 15px; margin: 6px 0 8px; }
+  .voice-btn span { display: none; }
+}
+@media (max-height: 520px) { .tut-card, .tut-mini { bottom: 8px; } .tut-card p { max-height: 30vh; overflow: auto; } }
+
+/* ---------- manual ---------- */
+.manual { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.manual-search { height: 46px; border-radius: 14px; border: 2px solid var(--line); padding: 0 14px; font-size: 16px; }
+.manual-search:focus { outline: none; border-color: var(--primary); }
+.manual-tabs { display: flex; gap: 6px; overflow-x: auto; flex: none; padding-bottom: 4px; }
+.manual-tabs button { flex: none; height: 38px; padding: 0 12px; border-radius: 19px; border: 2px solid var(--line); background: #fff; font-weight: 800; }
+.manual-tabs button.is-sel { background: var(--c); border-color: var(--c); color: #fff; }
+.manual-list { display: flex; flex-direction: column; gap: 10px; }
+.manual-concept { display: flex; gap: 12px; padding: 12px; border-radius: 14px; background: #f7f8ff; }
+.mc-emoji { font-size: 30px; flex: none; }
+.manual-concept h4 { margin: 0 0 4px; font-size: 17px; display: flex; align-items: center; gap: 6px; }
+.manual-concept p { margin: 0; line-height: 1.45; }
+.mi-say { border: 0; background: none; font-size: 16px; padding: 2px 4px; }
+.manual-item { padding: 12px; border-radius: 14px; border: 2px solid var(--line); }
+.manual-item.is-focus { border-color: var(--accent); background: #fffbea; }
+.mi-desc { margin: 8px 0 4px; line-height: 1.45; font-size: 15.5px; }
+.mi-ej { margin: 4px 0; color: #4a4e72; line-height: 1.4; font-size: 14.5px; }
+.mi-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.manual-empty { color: var(--muted); text-align: center; padding: 20px; }
+/* dibujo de un bloque */
+.bp { display: inline-flex; flex-direction: column; background: var(--c); color: #fff; font-weight: 800; font-size: 14px;
+  border-radius: 8px; padding: 6px 10px; max-width: 100%; box-shadow: inset 0 -3px 0 rgba(0,0,0,.15); }
+.bp-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.bp-hat { border-radius: 22px 22px 8px 8px; padding-top: 10px; }
+.bp-num, .bp-str, .bp-any { border-radius: 20px; }
+.bp-bool { clip-path: polygon(12px 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 12px 100%, 0 50%); padding: 6px 16px; border-radius: 0; }
+.bp-num > .bp-row > .bp-num, .bp-row .bp-num, .bp-row .bp-txt { background: #fff; color: #333; border-radius: 12px; padding: 1px 9px; min-width: 22px; text-align: center; }
+.bp-row .bp-dd { background: rgba(0,0,0,.18); border-radius: 8px; padding: 1px 8px; }
+.bp-row .bp-bool { display: inline-block; width: 34px; height: 18px; background: rgba(0,0,0,.22); clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 50%, calc(100% - 8px) 100%, 8px 100%, 0 50%); padding: 0; }
+.bp-mouth { display: block; height: 14px; margin: 6px 0 2px 14px; background: #fff; border-radius: 6px 0 0 6px; opacity: .85; }
+.modal-body:has(> .manual) { overflow: hidden; flex: 1; min-height: 0; }
+.manual { flex: 1; }
+.manual-search { flex: none; }
+.manual-list { flex: 1; min-height: 0; overflow: auto; padding-bottom: 4px; }

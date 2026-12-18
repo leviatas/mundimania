@@ -8,6 +8,7 @@ import * as EsNS from 'blockly/msg/es';
 const Blockly = BlocklyNS.setLocale ? BlocklyNS : Reflect.get(BlocklyNS, 'default');
 const Es = EsNS.ADD_COMMENT ? EsNS : Reflect.get(EsNS, 'default');
 import { BLOCKS, CATEGORIES, VARIABLE_GENERATORS } from './defs.js';
+import { DOCS, helpBus } from './docs.js';
 
 Blockly.setLocale(Es);
 // Textos de variables más amigables
@@ -30,7 +31,7 @@ export function registerBlocks() {
       message0: d.msg,
       args0: (d.args || []).map(({ _shadow, ...a }) => a),
       colour: catColour[d.cat],
-      tooltip: '',
+      tooltip: DOCS[d.type]?.d || '',
       inputsInline: d.inline ?? true,
     };
     switch (d.kind) {
@@ -66,6 +67,19 @@ export function registerBlocks() {
     input.setAttribute('enterkeyhint', 'done');
     return input;
   };
+
+  // Menú del bloque (mantener apretado o clic derecho): "¿Qué hace este bloque?" abre el manual
+  const reg = Blockly.ContextMenuRegistry.registry;
+  if (!reg.getItem('mundi_help')) {
+    reg.register({
+      id: 'mundi_help',
+      scopeType: Blockly.ContextMenuRegistry.ScopeType.BLOCK,
+      displayText: '📖 ¿Qué hace este bloque?',
+      preconditionFn: (scope) => (DOCS[scope.block?.type] && helpBus.open ? 'enabled' : 'hidden'),
+      callback: (scope) => helpBus.open?.(scope.block.type),
+      weight: -10,
+    });
+  }
 
   for (const d of BLOCKS) javascriptGenerator.forBlock[d.type] = d.gen;
   Object.assign(javascriptGenerator.forBlock, VARIABLE_GENERATORS);

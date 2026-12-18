@@ -80,7 +80,8 @@ Cada push a `main` dispara `.github/workflows/deploy.yml`:
 
 ### Instalar el agente en la Raspberry (una sola vez)
 
-1. En GitHub: **Settings → Actions → Runners → New self-hosted runner** y copiá el token que aparece después de `--token` (vence en 1 hora).
+1. Recomendado: instalá y logueá la CLI de GitHub en la Raspberry (`sudo apt install gh && gh auth login`), así el script pide el token solo.
+   Si no, en GitHub: **Settings → Actions → Runners → New self-hosted runner** y copiá el token que aparece después de `--token` (vence en 1 hora).
 2. En la Raspberry:
 
    ```bash
@@ -94,4 +95,13 @@ Cada push a `main` dispara `.github/workflows/deploy.yml`:
 > ⚠️ El repo es público: en **Settings → Actions → General → Fork pull request workflows** elegí
 > *Require approval for all external contributors*, así nadie puede correr código en tu Raspberry con un PR.
 
-Para desplegar a mano sin hacer push: **Actions → CI/CD → Run workflow**.
+Con `gh` también se administra todo:
+
+```bash
+gh run list -R leviatas/mundimania                 # ver los deploys
+gh run watch -R leviatas/mundimania                # seguir uno en vivo
+gh workflow run "CI/CD" -R leviatas/mundimania     # desplegar a mano sin hacer push
+gh api repos/leviatas/mundimania/actions/runners --jq '.runners[] | [.name,.status] | @tsv'   # estado del agente
+```
+
+O desde la web: **Actions → CI/CD → Run workflow**.

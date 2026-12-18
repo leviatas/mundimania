@@ -5,7 +5,8 @@
 #
 # Uso (en la Raspberry):
 #   ~/mundimania/scripts/install-github-runner.sh
-# Te va a pedir un token de registro: GitHub → repo → Settings → Actions → Runners →
+# Si tenés gh (GitHub CLI) logueado con 'gh auth login', pide el token de registro solo.
+# Si no, te lo pide: GitHub → repo → Settings → Actions → Runners →
 # "New self-hosted runner" → copiá el valor que aparece después de --token (dura 1 hora).
 # También se puede pasar sin que lo pregunte: RUNNER_TOKEN=XXXX ./install-github-runner.sh
 set -euo pipefail
@@ -49,7 +50,16 @@ tar xzf runner.tar.gz && rm runner.tar.gz
 sudo ./bin/installdependencies.sh >/dev/null || true
 
 TOKEN="${RUNNER_TOKEN:-}"
+# Con gh (GitHub CLI) logueado, el token se pide solo, sin entrar a la web.
+if [ -z "$TOKEN" ] && command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
+  say "Pidiendo el token de registro con gh…"
+  TOKEN="$(gh api -X POST "repos/$REPO/actions/runners/registration-token" --jq .token 2>/dev/null || true)"
+  [ -n "$TOKEN" ] || echo "gh no pudo dar el token (¿tu cuenta es admin del repo?). Lo pido a mano."
+fi
 if [ -z "$TOKEN" ]; then
+  if ! command -v gh >/dev/null 2>&1; then
+    echo "Tip: instalando gh (sudo apt install gh) y corriendo 'gh auth login', este paso es automático."
+  fi
   echo
   echo "Pegá el token de registro (GitHub → Settings → Actions → Runners → New self-hosted runner,"
   echo "el texto después de --token):"

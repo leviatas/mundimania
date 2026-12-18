@@ -1,0 +1,61 @@
+# CI/CD: cada vez que se sube algo a main se prueba que compile y se actualiza la Raspberry.
+# El paso de deploy corre en el agente (runner) propio instalado en la Raspberry con
+# scripts/install-github-runner.sh (etiqueta "mundimania").
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-produccion
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Compilar y revisar
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+      - name: Backend (sintaxis)
+        run: node --check backend/src/server.js
+      - name: Docker Compose válido
+        run: docker compose config -q
+
+  deploy:
+    name: Actualizar la Raspberry
+    needs: build
+    if: github.repository == 'leviatas/mundimania' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, mundimania]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Desplegar
+        run: |
+          export APP_DIR="${APP_DIR:-$HOME/mundimania}"
+          bash scripts/deploy-raspberry.sh </dev/null
+      - name: Verificar que la app responde
+        run: |
+          APP_DIR="${APP_DIR:-$HOME/mundimania}"
+          PORT=$(grep -E '^WEB_PORT=' "$APP_DIR/.env" | cut -d= -f2); PORT=${PORT:-8080}
+          for i in $(seq 1 30); do
+            if curl -fsS "http://localhost:$PORT/api/health"; then echo; echo "OK"; exit 0; fi
+            sleep 5
+          done
+          echo "La app no respondió en http://localhost:$PORT/api/health" >&2
+          cd "$APP_DIR" && docker compose ps && docker compose logs --tail 80
+          exit 1

@@ -16,7 +16,7 @@ export default function Stage({ engineRef, project, selectedId, running, onRun, 
     const eng = new Engine(canvasRef.current, {
       onRunChange: (r) => cbRef.current.onRunChange?.(r),
       onError: (m) => cbRef.current.onError?.(m),
-      onSpriteMoved: (id, x, y) => cbRef.current.onSpriteMoved?.(id, x, y),
+      onSpriteMoved: (id, x, y, dir) => cbRef.current.onSpriteMoved?.(id, x, y, dir),
       onSelect: (id) => cbRef.current.onSelect?.(id),
       onControls: (m) => setControls(m),
       onAsk: (q) => new Promise((resolve) => { setAnswer(''); setAsk({ q, resolve }); }),

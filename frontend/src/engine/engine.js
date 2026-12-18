@@ -474,7 +474,7 @@ export class Engine {
         if (s) this.fire('tap', () => true, s);
         else this.fire('stagetap');
       } else if (s && this.editable && !this.halted) {
-        drag = { s, dx: s.x - p.x, dy: s.y - p.y };
+        drag = { s, dx: s.x - p.x, dy: s.y - p.y, x0: s.x };
         c.setPointerCapture?.(ev.pointerId);
         this.cb.onSelect?.(s.templateId);
       } else if (!this.halted && this.bigWorld) {
@@ -504,7 +504,12 @@ export class Engine {
       this.pointer.down = false;
       pan = null;
       if (drag) {
-        this.cb.onSpriteMoved?.(drag.s.templateId, drag.s.x, drag.s.y);
+        // queda mirando hacia donde lo arrastraste (izquierda o derecha)
+        const s = drag.s, mx = s.x - drag.x0;
+        let dir = s.dir;
+        if (s.rotation === 'lr' && Math.abs(mx) >= 4 && (mx < 0) !== (s.dir < 0)) dir = mx < 0 ? -90 : 90;
+        if (dir !== s.dir) { s.dir = dir; s.anim.facing = dir < 0 ? -1 : 1; s.anim.ldir = dir; }
+        this.cb.onSpriteMoved?.(s.templateId, s.x, s.y, dir);
         drag = null;
       }
     };
@@ -747,7 +752,7 @@ export class Engine {
     c.translate(W / 2 + s.x, H / 2 - s.y);
     const prof = s.profile;
     if (s.rotation === 'all') c.rotate(((s.dir - 90) * Math.PI) / 180);
-    else if (s.rotation === 'lr' && (prof ? s.anim.facing < 0 : s.dir < 0)) c.scale(-1, 1);
+    else if (s.rotation === 'lr' && s.anim.facing < 0) c.scale(-1, 1);
     c.globalAlpha = 1 - clamp(s.effects.ghost, 0, 100) / 100;
     const f = [];
     if (s.effects.color) f.push(`hue-rotate(${(s.effects.color * 3.6) % 360}deg)`);

@@ -70,3 +70,28 @@ Sin el perfil `tunnel` queda accesible solo en la red local: `http://IP:8080`.
 
 Variables útiles (en `.env`): `WEB_PORT`, `GALLERY_ENABLED`, `CREATE_LIMIT_PER_HOUR`.
 Respaldo de la base: `docker compose cp api:/data/mundimania.db ./backup.db`.
+
+## Actualización automática (CI/CD)
+
+Cada push a `main` dispara `.github/workflows/deploy.yml`:
+
+1. **Compilar y revisar** (en GitHub): build del frontend, chequeo del backend y del `docker-compose.yml`.
+2. **Actualizar la Raspberry** (en el agente propio de la Raspberry): corre `scripts/deploy-raspberry.sh`, que baja `main` en `~/mundimania` y reconstruye los contenedores, y después verifica `/api/health`.
+
+### Instalar el agente en la Raspberry (una sola vez)
+
+1. En GitHub: **Settings → Actions → Runners → New self-hosted runner** y copiá el token que aparece después de `--token` (vence en 1 hora).
+2. En la Raspberry:
+
+   ```bash
+   cd ~/mundimania && git pull
+   ./scripts/install-github-runner.sh
+   ```
+
+   Queda instalado en `~/agents/mundimania` como servicio (arranca solo al prender la Raspberry).
+3. En **Settings → Actions → Runners** el agente tiene que aparecer como *Idle*.
+
+> ⚠️ El repo es público: en **Settings → Actions → General → Fork pull request workflows** elegí
+> *Require approval for all external contributors*, así nadie puede correr código en tu Raspberry con un PR.
+
+Para desplegar a mano sin hacer push: **Actions → CI/CD → Run workflow**.

@@ -168,7 +168,7 @@ export default function App() {
   const stageCallbacks = useMemo(() => ({
     onRunChange: setRunning,
     onError: (m) => notify('⚠️ ' + m, 'error'),
-    onSpriteMoved: (id, x, y) => updateSprite(id, { x, y }),
+    onSpriteMoved: (id, x, y, dir) => updateSprite(id, dir === undefined ? { x, y } : { x, y, dir }),
     onSelect: (id) => setSelectedId(id),
   }), [notify, updateSprite]);
 

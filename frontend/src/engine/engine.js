@@ -2,6 +2,7 @@
 import { getBackground, W, H, EMOJI_FONT } from './backgrounds.js';
 import { bodyProfile, bodyExtents, drawBody } from './bodies.js';
 import { playSound, playNote, speak, setVolume, audioUnlock, stopSpeech } from './audio.js';
+import { createEasy } from './easy.js';
 
 const STOP = Object.freeze({ __stop: true });
 const MAX_CLONES = 300;
@@ -59,6 +60,7 @@ class Sprite {
     this.deleted = false;
     this.running = new Set();
     this.hitState = new Map();
+    this.home = { x: this._x, y: this._y }; // donde empezó (para "volver a donde empecé")
   }
 
   get x() { return this._x; }
@@ -401,6 +403,32 @@ export class Engine {
     const i = this.sprites.indexOf(src);
     this.sprites.splice(i < 0 ? this.sprites.length : i, 0, c);
     this.fire('clone', () => true, c);
+    return c;
+  }
+
+  /** Disparo de los súper bloques: un objeto chiquito que viaja derecho y desaparece al salir de la vista. */
+  spawnShot(from, emoji, vx, vy) {
+    if (this.sprites.filter((s) => s.isShot).length >= 40) return;
+    const sh = new Sprite(this, { id: '_shot_', name: 'disparo', costumes: [emoji], x: from.x, y: from.y, size: 45, body: 'off', rotation: 'none' },
+      { isClone: true, templateId: '_shot_' });
+    sh.isShot = true;
+    sh.vx = vx; sh.vy = vy;
+    this.sprites.push(sh);
+  }
+
+  /** Borra los disparos que están tocando a este objeto. */
+  removeShotsTouching(s) {
+    const a = s.bbox();
+    for (const o of [...this.sprites]) {
+      if (!o.isShot) continue;
+      const b = o.bbox();
+      if (a.l <= b.r && a.r >= b.l && a.b <= b.t && a.t >= b.b) this.removeSprite(o);
+    }
+  }
+
+  /** Lo que se ve ahora del mundo (en coordenadas del escenario). */
+  get view() {
+    return { minX: this.cam.x - W / 2, maxX: this.cam.x + W / 2, minY: this.cam.y - H / 2, maxY: this.cam.y + H / 2 };
   }
 
   removeSprite(s) {
@@ -618,6 +646,7 @@ export class Engine {
       win: () => { E.banner = { text: '¡GANASTE! 🏆', color: '#ffd93d', until: Infinity }; E.confetti(); playSound('ganar'); E.halt(); },
       lose: () => { E.banner = { text: '💀 FIN DEL JUEGO', color: '#ff6b6b', until: Infinity }; playSound('perder'); E.halt(); },
       setControls: (m) => { E.controls = m; E.cb.onControls?.(m); },
+      ez: createEasy(E, STOP),
       banner: (t, secs) => { E.banner = { text: fmt(t), color: '#fff', until: performance.now() + secs * 1000 }; },
     };
     return this._api;
@@ -633,6 +662,7 @@ export class Engine {
     if (this.running) {
       this.stepPhysics();
       this.checkHits();
+      this.dropLostShots();
     }
     for (const sp of this.sprites) sp.stepAnim(this.running);
     this.stepParticles();
@@ -718,6 +748,13 @@ export class Engine {
       s.setPos(nx, ny);
     }
     for (const p of solids) p._lastPhys = { x: p.x, y: p.y, run: this.runId };
+  }
+
+  dropLostShots() {
+    const v = this.view, m = 80;
+    for (const s of [...this.sprites]) {
+      if (s.isShot && (s.x < v.minX - m || s.x > v.maxX + m || s.y < v.minY - m || s.y > v.maxY + m)) this.removeSprite(s);
+    }
   }
 
   checkHits() {

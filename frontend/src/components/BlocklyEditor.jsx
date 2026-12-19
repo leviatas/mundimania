@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { Blockly, registerBlocks, buildToolbox, theme } from '../blocks/setup.js';
-import { BLOCKS } from '../blocks/defs.js';
+import { BLOCKS as PRO_BLOCKS, EASY_BLOCKS } from '../blocks/defs.js';
+
+const BLOCKS = [...PRO_BLOCKS, ...EASY_BLOCKS];
 
 registerBlocks();
 
@@ -47,11 +49,13 @@ const isCompact = () => window.innerWidth < 600 || window.innerHeight < 520;
  * Editor de bloques. Carga los bloques del objeto seleccionado y avisa cada cambio.
  * apiRef expone: flush() (guarda ya), undo(), redo(), cleanUp().
  */
-export default function BlocklyEditor({ sprite, loadKey, variables, onChange, onVariables, apiRef }) {
+export default function BlocklyEditor({ sprite, loadKey, variables, onChange, onVariables, apiRef, mode = 'pro' }) {
   const divRef = useRef(null);
   const wsRef = useRef(null);
   const loadedIdRef = useRef(null);
   const timerRef = useRef(null);
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
   const cbRef = useRef({ onChange, onVariables });
   cbRef.current = { onChange, onVariables };
 
@@ -68,7 +72,7 @@ export default function BlocklyEditor({ sprite, loadKey, variables, onChange, on
     let compact = isCompact();
     divRef.current.classList.toggle('toolbox-compact', compact);
     const ws = Blockly.inject(divRef.current, {
-      toolbox: buildToolbox(compact),
+      toolbox: buildToolbox(compact, modeRef.current),
       // en celular, editar números y textos directamente en el bloque (no con un cuadro de diálogo)
       modalInputs: false,
       renderer: 'zelos',
@@ -96,7 +100,7 @@ export default function BlocklyEditor({ sprite, loadKey, variables, onChange, on
       if (c !== compact) {
         compact = c;
         divRef.current?.classList.toggle('toolbox-compact', c);
-        ws.updateToolbox(buildToolbox(c));
+        ws.updateToolbox(buildToolbox(c, modeRef.current));
       }
       Blockly.svgResize(ws);
     });
@@ -141,6 +145,16 @@ export default function BlocklyEditor({ sprite, loadKey, variables, onChange, on
     showProgramsTopLeft(ws);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sprite?.id, loadKey]);
+
+  // Fácil / Avanzado: cambia la caja de bloques (los bloques que ya están no se tocan)
+  const firstMode = useRef(true);
+  useEffect(() => {
+    if (firstMode.current) { firstMode.current = false; return; }
+    const ws = wsRef.current;
+    if (!ws) return;
+    ws.getToolbox()?.clearSelection?.();
+    ws.updateToolbox(buildToolbox(isCompact(), mode));
+  }, [mode]);
 
   // Las variables creadas en otro objeto también aparecen acá
   useEffect(() => {

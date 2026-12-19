@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Modal from './Modal.jsx';
-import { BLOCKS, CATEGORIES } from '../blocks/defs.js';
+import { BLOCKS as PRO_BLOCKS, CATEGORIES, EASY_BLOCKS, EASY_CATEGORIES } from '../blocks/defs.js';
+
+const BLOCKS = [...PRO_BLOCKS, ...EASY_BLOCKS];
 import { DOCS, CONCEPTS } from '../blocks/docs.js';
 import { canSpeak, say, hush } from '../speech.js';
 
@@ -15,6 +17,7 @@ const SECTIONS = [
   ...CATEGORIES.slice(0, 7),
   { id: 'variables', icon: '📦', name: 'Variables', colour: VAR_COLOUR },
   ...CATEGORIES.slice(7),
+  ...EASY_CATEGORIES.map((c) => ({ ...c, name: `⭐ ${c.name}` })),
 ];
 const colourOf = Object.fromEntries(SECTIONS.map((s) => [s.id, s.colour]));
 
@@ -34,6 +37,7 @@ function partsOf(d) {
       if (typeof opts === 'function') { try { opts = opts(); } catch { opts = [['…']]; } }
       out.push({ dd: opts?.[0]?.[0] ?? '…' });
     } else if (a.type === 'field_input') out.push({ txt: a.text });
+    else if (a.type === 'field_number') out.push({ num: a.value });
     else if (a.type === 'input_value' && a._shadow?.type === 'math_number') out.push({ num: a._shadow.fields.NUM });
     else if (a.type === 'input_value' && a._shadow?.type === 'text') out.push({ txt: a._shadow.fields.TEXT });
     else if (a.type === 'input_value') out.push({ bool: true });
@@ -67,8 +71,9 @@ const textOf = (d) => partsOf(d).map((p) => (typeof p === 'string' ? p : p.dd ??
  * Manual de bloques: ideas básicas + todos los bloques con qué hacen y un ejemplo.
  * focus: tipo de bloque para mostrar resaltado. onUse(type): agrega el bloque al objeto actual.
  */
-export default function Manual({ onClose, focus, onUse }) {
-  const startSec = focus ? (ALL.find((d) => d.type === focus)?.cat || 'basics') : 'basics';
+export default function Manual({ onClose, focus, onUse, mode }) {
+  const home = mode === 'facil' ? EASY_CATEGORIES[0].id : 'basics';
+  const startSec = focus ? (ALL.find((d) => d.type === focus)?.cat || home) : home;
   const [sec, setSec] = useState(startSec);
   const [q, setQ] = useState('');
   const listRef = useRef(null);

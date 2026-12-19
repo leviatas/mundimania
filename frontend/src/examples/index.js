@@ -1,7 +1,7 @@
 // Proyectos de ejemplo, escritos con un mini-DSL que produce el JSON de Blockly.
-import { BLOCKS } from '../blocks/defs.js';
+import { BLOCKS, EASY_BLOCKS } from '../blocks/defs.js';
 
-const byType = Object.fromEntries(BLOCKS.map((d) => [d.type, d]));
+const byType = Object.fromEntries([...BLOCKS, ...EASY_BLOCKS].map((d) => [d.type, d]));
 
 function b(type, args = {}) {
   const d = byType[type];
@@ -207,4 +207,112 @@ const arte = {
   ],
 };
 
-export const EXAMPLES = [hola, estrellas, saltarin, globos, arte];
+// ------------------------------------------------------------------------
+// Modo Fácil: juegos armados solo con súper bloques (cada tarjeta es un comportamiento entero)
+const cards = (list) => ws(list.map((c, i) => ({ ...c, x: 20, y: 20 + i * 90 })));
+const easy = (p) => ({ version: 1, mode: 'facil', author: 'Mundimanía', variables: [], controls: 'auto', ...p });
+
+const frutas = easy({
+  title: '⭐ Atrapa frutas 🧺', background: 'pasto',
+  sprites: [
+    sprite('canasta', 'Canasta', '🧺', 0, -140, {}, cards([
+      b('ez_say', { TEXT: '¡Atrapá las frutas y esquivá las bombas!' }),
+      b('ez_player', { MODE: 'lr', V: 8 }),
+      b('ez_touch', { TARGET: 'bomba', ACTION: 'hurt' }),
+      b('ez_goal', { N: 15 }),
+      b('ez_lives', { N: 3 }),
+    ])),
+    sprite('fruta', 'Fruta', '🍎', -100, 120, {}, cards([
+      b('ez_spawn', { SECS: 0.9, WHERE: 'top' }),
+      b('ez_move', { MODE: 'fall', V: 4 }),
+      b('ez_touch', { TARGET: 'canasta', ACTION: 'coin' }),
+    ])),
+    sprite('bomba', 'Bomba', '💣', 100, 120, {}, cards([
+      b('ez_spawn', { SECS: 2, WHERE: 'top' }),
+      b('ez_move', { MODE: 'fall', V: 5 }),
+      b('ez_touch', { TARGET: 'canasta', ACTION: 'explode' }),
+    ])),
+  ],
+});
+
+const nave = easy({
+  title: '⭐ Nave espacial 🚀', background: 'espacio',
+  sprites: [
+    sprite('nave', 'Nave', '🚀', 0, -130, { rotation: 'none' }, cards([
+      b('ez_player', { MODE: 'free', V: 7 }),
+      b('ez_shooter', { EMOJI: '⚡', DIR: 'up' }),
+      b('ez_touch', { TARGET: 'marciano', ACTION: 'hurt' }),
+      b('ez_lives', { N: 3 }),
+      b('ez_goal', { N: 20 }),
+    ])),
+    sprite('marciano', 'Marciano', '👾', 0, 120, {}, cards([
+      b('ez_spawn', { SECS: 1.2, WHERE: 'top' }),
+      b('ez_move', { MODE: 'fall', V: 2 }),
+      b('ez_touch', { TARGET: '_shot_', ACTION: 'zap' }),
+      b('ez_touch', { TARGET: 'nave', ACTION: 'explode' }),
+    ])),
+  ],
+});
+
+const estrella = (id, x, y) => sprite(id, id[0].toUpperCase() + id.slice(1), '⭐', x, y, { size: 70 }, cards([
+  b('ez_touch', { TARGET: 'rana', ACTION: 'coin' }),
+  b('ez_anim', { KIND: 'float' }),
+]));
+const piso = (id, x, y, extra = []) => sprite(id, id[0].toUpperCase() + id.slice(1), '🟫', x, y, { size: 150, rotation: 'none' },
+  cards([b('ez_platform'), ...extra]));
+
+const saltarinFacil = easy({
+  title: '⭐ Saltarín fácil 🐸', background: 'pasto',
+  sprites: [
+    sprite('rana', 'Rana', '🐸', -200, -150, {}, cards([
+      b('ez_say', { TEXT: '¡Juntá las 3 estrellas!' }),
+      b('ez_platformer', { V: 5, J: 17 }),
+      b('ez_touch', { TARGET: 'cangrejo', ACTION: 'hurt' }),
+      b('ez_lives', { N: 3 }),
+      b('ez_goal', { N: 3 }),
+    ])),
+    piso('piso1', -60, -90),
+    piso('piso2', 60, -10, [b('ez_move', { MODE: 'patrol', V: 1 })]),
+    piso('piso3', -120, 70),
+    estrella('estrella', 60, -150),
+    estrella('estrella2', 60, 40),
+    estrella('estrella3', -120, 125),
+    sprite('cangrejo', 'Cangrejo', '🦀', 180, -160, {}, cards([b('ez_move', { MODE: 'patrol', V: 2 })])),
+  ],
+});
+
+const fantasma = easy({
+  title: '⭐ Escapá del fantasma 👻', background: 'noche',
+  sprites: [
+    sprite('raton', 'Ratón', '🐭', -150, -80, {}, cards([
+      b('ez_say', { TEXT: '¡Comé 10 quesos sin que te atrape!' }),
+      b('ez_player', { MODE: 'free', V: 6 }),
+      b('ez_touch', { TARGET: 'fantasma', ACTION: 'lose' }),
+      b('ez_goal', { N: 10 }),
+    ])),
+    sprite('queso', 'Queso', '🧀', 120, 60, {}, cards([
+      b('ez_touch', { TARGET: 'raton', ACTION: 'coin_move' }),
+      b('ez_anim', { KIND: 'pulse' }),
+    ])),
+    sprite('fantasma', 'Fantasma', '👻', 200, 130, {}, cards([
+      b('ez_chase', { TARGET: 'raton', V: 2 }),
+      b('ez_anim', { KIND: 'float' }),
+    ])),
+  ],
+});
+
+const topos = easy({
+  title: '⭐ Atrapa topos 🐹', background: 'pasto', controls: 'none',
+  sprites: [
+    sprite('topo', 'Topo', '🐹', 0, 0, { body: 'off' }, cards([
+      b('ez_say', { TEXT: '¡Tocame 15 veces antes de que se acabe el tiempo!' }),
+      b('ez_tap', { ACTION: 'coin_move' }),
+      b('ez_anim', { KIND: 'pulse' }),
+      b('ez_goal', { N: 15 }),
+      b('ez_timer', { SECS: 20, RESULT: 'lose' }),
+    ])),
+  ],
+});
+
+export const EASY_EXAMPLES = [frutas, nave, saltarinFacil, fantasma, topos];
+export const EXAMPLES = [hola, estrellas, saltarin, globos, arte, ...EASY_EXAMPLES];

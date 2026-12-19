@@ -8,6 +8,10 @@ import Tour, { tourDone, markDone as markHelpSeen } from './components/Tour.jsx'
 import Tutorial from './components/Tutorial.jsx';
 import Manual from './components/Manual.jsx';
 import HelpMenu from './components/HelpMenu.jsx';
+import KitPicker from './components/KitPicker.jsx';
+import CostumeIcon from './components/CostumeIcon.jsx';
+import { makePieceSprite, makeStarter } from './kits/genres.js';
+import { artOf } from './engine/art.js';
 import { helpBus } from './blocks/docs.js';
 import { generateCode } from './blocks/setup.js';
 import { registry } from './blocks/registry.js';
@@ -53,6 +57,7 @@ export default function App() {
   const [helpPulse, setHelpPulse] = useState(false);
   const [tutorial, setTutorial] = useState(false);
   const [manual, setManual] = useState(null); // { focus?: tipo de bloque }
+  const [kit, setKit] = useState(null); // modo Fácil: { genre, tab: 'start' | 'pieces' }
 
   // cerrar el selector de objeto al tocar afuera
   useEffect(() => {
@@ -130,7 +135,13 @@ export default function App() {
       if (engineRef.current.running && (k === 'space' || KEYMAP[e.key])) e.preventDefault();
       engineRef.current.setKey(k, true);
     };
-    const up = (e) => { const k = keyName(e); if (k) engineRef.current?.setKey(k, false); };
+    const up = (e) => {
+      const k = keyName(e);
+      if (!k) return;
+      // si quedó enfocado un botón (por ejemplo ▶), que ESPACIO no lo vuelva a apretar mientras se juega
+      if (engineRef.current?.running && !isTyping(e) && (k === 'space' || KEYMAP[e.key])) e.preventDefault();
+      engineRef.current?.setKey(k, false);
+    };
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
     return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); };
@@ -169,6 +180,8 @@ export default function App() {
     }
     eng.setProject(p);
     eng.start(codes);
+    // el foco no se queda en ▶: así ESPACIO dispara/salta en vez de reiniciar el juego
+    if (document.activeElement instanceof HTMLElement && document.activeElement.tagName === 'BUTTON') document.activeElement.blur();
     if (playMode && route) countPlay(route.id);
     if (window.matchMedia(COMPACT_MQ).matches) setView('stage');
   }, [latestProject, notify, playMode, route]);
@@ -183,8 +196,10 @@ export default function App() {
   }), [notify, updateSprite]);
 
   const addSprite = (emoji) => {
-    const s = newSprite(emoji, 'Objeto', project.sprites);
+    const art = artOf(emoji);
+    const s = newSprite(emoji, art?.name || 'Objeto', project.sprites);
     s.blocks = null;
+    if (art) s.rotation = 'none';
     commit((p) => ({ ...p, sprites: [...p.sprites, s] }));
     setSelectedId(s.id);
   };
@@ -230,9 +245,27 @@ export default function App() {
     commit((p) => ({ ...p, mode: m }));
     setModePref(m);
     setView('code');
+    if (m === 'facil') { setKit({ genre: project.genre, tab: 'start' }); return; }
     notify(m === 'facil'
       ? '⭐ Modo Fácil: cada súper bloque ya es un comportamiento entero. ¡Arrastrá tarjetas y tocá ▶!'
       : '🧩 Modo Pro: todos los bloques para armar a tu manera (los súper bloques están al final de la lista)');
+  };
+
+  // ---------- modo Fácil: juegos medio armados y piezas prehechas ----------
+  const startGenre = (gid) => {
+    if (!confirmReplace()) return;
+    replaceProject({ ...makeStarter(gid), author: getAuthor() });
+    history.replaceState(null, '', '#/');
+    setKit(null);
+    setModal(null);
+    notify('🎮 ¡Juego armado! Tocá ▶ para probarlo y después agregale piezas con 🧰');
+  };
+  const addPiece = (piece) => {
+    const p = latestProject();
+    const s = makePieceSprite(piece, p.sprites);
+    commit((q) => ({ ...q, sprites: [...q.sprites, s] }));
+    setSelectedId(s.id);
+    notify(`➕ Agregué ${s.name}. Arrastralo en el escenario a donde quieras.`);
   };
 
   // ---------- ayuda: bienvenida, tutorial, recorrido y manual ----------
@@ -343,7 +376,7 @@ export default function App() {
           <div className="pane-head">
             <span className="who-label">Programando a</span>
             <button className="who-btn" onClick={() => setWhoOpen((o) => !o)} aria-label="Elegir objeto para programar">
-              <span className="who-emoji">{selected?.costumes[selected.costume] || ''}</span>
+              <CostumeIcon className="who-emoji" c={selected?.costumes[selected.costume] || ''} size={28} />
               <span className="who-name">{selected?.name}</span>
               <span className="who-caret">▼</span>
             </button>
@@ -364,14 +397,15 @@ export default function App() {
               {project.sprites.map((s) => (
                 <button key={s.id} className={`sprite-card ${s.id === selected?.id ? 'is-sel' : ''}`}
                   onClick={() => { setSelectedId(s.id); setWhoOpen(false); }}>
-                  <span className="sprite-emoji">{s.costumes[s.costume] || s.costumes[0]}</span>
+                  <CostumeIcon className="sprite-emoji" c={s.costumes[s.costume] || s.costumes[0]} size={40} />
                   <span className="sprite-name">{s.name}</span>
                 </button>
               ))}
             </div>
           )}
           <BlocklyEditor sprite={selected} loadKey={loadKey} variables={project.variables} onChange={onBlocksChange}
-            onVariables={onVariables} apiRef={editorRef} mode={mode} />
+            onVariables={onVariables} apiRef={editorRef} mode={mode}
+            onKit={(genre, what) => setKit({ genre, tab: what === 'start' ? 'start' : 'pieces' })} />
         </section>
 
         <section className="pane pane-side">
@@ -390,6 +424,7 @@ export default function App() {
               onDuplicate={duplicateSprite}
               onBackground={(background) => commit((p) => ({ ...p, background }))}
               onStageSize={(stage) => commit((p) => ({ ...p, stage }))}
+              onKit={mode === 'facil' ? () => setKit({ genre: project.genre, tab: 'pieces' }) : null}
             />
           </div>
         </section>
@@ -402,7 +437,7 @@ export default function App() {
       </nav>
 
       {modal === 'gallery' && (
-        <Gallery mode={mode}
+        <Gallery mode={mode} onKit={() => { setModal(null); setKit({ genre: project.genre, tab: 'start' }); }}
           onClose={() => setModal(null)}
           onNew={() => { if (confirmReplace()) { replaceProject({ ...newProject(mode), author: getAuthor() }); history.replaceState(null, '', '#/'); setModal(null); } }}
           onOpenExample={(ex) => { if (confirmReplace()) { replaceProject({ ...ex, author: getAuthor() }); history.replaceState(null, '', '#/'); setModal(null); notify('Ejemplo cargado: tocá ▶ para probarlo'); } }}
@@ -424,6 +459,7 @@ export default function App() {
       )}
       {tour && <Tour setView={setView} onClose={() => { setTour(false); setView('code'); }} />}
       {help && <HelpMenu welcome={help === 'welcome'} onPick={pickHelp} onClose={help === 'welcome' ? closeWelcome : () => setHelp(null)} />}
+      {kit && <KitPicker genre={kit.genre} tab={kit.tab} onStart={startGenre} onAdd={addPiece} onClose={() => setKit(null)} />}
       {manual && <Manual mode={mode} focus={manual.focus} onClose={() => setManual(null)} onUse={addBlockFromManual} />}
       {tutorial && <Tutorial project={project} engineRef={engineRef} editorRef={editorRef} setView={setView}
         onStart={startTutorial} onManual={() => setManual({})} onClose={() => { setTutorial(false); setView('code'); }} />}

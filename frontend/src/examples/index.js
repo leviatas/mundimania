@@ -126,7 +126,7 @@ const estrellas = {
 };
 
 // ------------------------------------------------------------------------
-const plat = (id, x, y, extra = []) => sprite(id, id[0].toUpperCase() + id.slice(1), '🟫', x, y, { size: 150, rotation: 'none' },
+const plat = (id, x, y, extra = []) => sprite(id, id[0].toUpperCase() + id.slice(1), '#piso', x, y, { size: 80, rotation: 'none' },
   ws([script(20, 20, [b('ev_flag'), b('ph_solid', { ON: 'true' }), ...extra])]));
 
 const saltarin = {
@@ -137,7 +137,7 @@ const saltarin = {
       b('mo_glide', { SECS: 2, X: 160, Y: -10 }), b('mo_glide', { SECS: 2, X: 40, Y: -10 }),
     ] })]),
     plat('plataforma3', -120, 70),
-    sprite('meta', 'Meta', '🏆', -120, 135, {}, ws([
+    sprite('meta', 'Meta', '#bandera', -120, 120, { rotation: 'none', size: 80 }, ws([
       script(20, 20, [b('ev_flag'), b('ct_forever', { DO: [b('lo_effect_change', { FX: 'color', V: 3 })] })]),
     ])),
     sprite('rana', 'Rana', '🐸', -200, -150, {}, ws([
@@ -227,7 +227,7 @@ const frutas = easy({
       b('ez_move', { MODE: 'fall', V: 4 }),
       b('ez_touch', { TARGET: 'canasta', ACTION: 'coin' }),
     ])),
-    sprite('bomba', 'Bomba', '💣', 100, 120, {}, cards([
+    sprite('bomba', 'Bomba', '#bomba', 100, 120, {}, cards([
       b('ez_spawn', { SECS: 2, WHERE: 'top' }),
       b('ez_move', { MODE: 'fall', V: 5 }),
       b('ez_touch', { TARGET: 'canasta', ACTION: 'explode' }),
@@ -254,11 +254,11 @@ const nave = easy({
   ],
 });
 
-const estrella = (id, x, y) => sprite(id, id[0].toUpperCase() + id.slice(1), '⭐', x, y, { size: 70 }, cards([
+const estrella = (id, x, y) => sprite(id, id[0].toUpperCase() + id.slice(1), '#moneda', x, y, { size: 80 }, cards([
   b('ez_touch', { TARGET: 'rana', ACTION: 'coin' }),
   b('ez_anim', { KIND: 'float' }),
 ]));
-const piso = (id, x, y, extra = []) => sprite(id, id[0].toUpperCase() + id.slice(1), '🟫', x, y, { size: 150, rotation: 'none' },
+const piso = (id, x, y, extra = []) => sprite(id, id[0].toUpperCase() + id.slice(1), '#piso', x, y, { size: 80, rotation: 'none' },
   cards([b('ez_platform'), ...extra]));
 
 const saltarinFacil = easy({

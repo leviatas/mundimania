@@ -157,6 +157,11 @@ export const DOCS = {
   ez_lives: { d: 'Súper bloque (regla): muestra las vidas ❤️. Cuando se terminan, se pierde. Ponelo en un solo objeto.' },
   ez_timer: { d: 'Súper bloque (regla): una cuenta regresiva en pantalla. Cuando llega a cero se gana (¡sobreviviste!) o se pierde (¡se acabó el tiempo!).' },
   ez_background: { d: 'Súper bloque (regla): elige el fondo del escenario al empezar el juego.' },
+  ez_wall: { d: 'Súper bloque: el objeto se vuelve una pared. Los jugadores que caminan con las flechas no la pueden atravesar (ideal para laberintos).' },
+  ez_fighter: { d: 'Súper bloque: un luchador con barra de energía. Jugador 1 usa flechas y ESPACIO para pegar; jugador 2 usa A, D, W y F; o lo maneja la compu. Cuando queda uno solo en pie, ¡ganó!', ej: '🥷 jugador 1 contra 🤖 la compu.' },
+  ez_health: { d: 'Súper bloque: el objeto aguanta varios golpes (de luchadores o disparos) antes de romperse. Muestra una barra de energía.', ej: 'Un ovni que aguanta 8 disparos.' },
+  ez_quiz: { d: 'Súper bloque didáctico: cuando lo tocan (con el dedo o con el jugador) hace una pregunta de sumas, restas, tablas, palabras… Si la respuesta está bien, suma puntos.', ej: 'Un cofre que pregunta una suma cuando el explorador lo toca.' },
+  ez_quiz_custom: { d: 'Súper bloque didáctico: hace la pregunta que vos escribas y compara con la respuesta que pongas (no importan mayúsculas ni tildes).', ej: '"¿Cuántas patas tiene una araña?" → 8.' },
   ez_say: { d: 'Súper bloque: al empezar, el objeto dice ese texto en un globito durante 3 segundos.', ej: 'Para explicar el juego: "¡Atrapá las frutas y esquivá las bombas!".' },
 };
 

@@ -1,3 +1,4 @@
+import CostumeIcon from './CostumeIcon.jsx';
 import { useState } from 'react';
 import EmojiPicker from './EmojiPicker.jsx';
 import { BACKGROUNDS } from '../blocks/registry.js';
@@ -55,7 +56,7 @@ function BodyButton({ sel, onUpdate }) {
   );
 }
 
-export default function SpritePanel({ project, selectedId, onSelect, onAdd, onUpdate, onDelete, onDuplicate, onBackground, onStageSize }) {
+export default function SpritePanel({ project, selectedId, onSelect, onAdd, onUpdate, onDelete, onDuplicate, onBackground, onStageSize, onKit }) {
   const [picker, setPicker] = useState(null); // 'add' | 'costume'
   const sel = project.sprites.find((s) => s.id === selectedId);
 
@@ -64,10 +65,16 @@ export default function SpritePanel({ project, selectedId, onSelect, onAdd, onUp
       <div className="sprite-list">
         {project.sprites.map((s) => (
           <button key={s.id} className={`sprite-card ${s.id === selectedId ? 'is-sel' : ''}`} onClick={() => onSelect(s.id)}>
-            <span className="sprite-emoji">{s.costumes[s.costume] || s.costumes[0]}</span>
+            <CostumeIcon className="sprite-emoji" c={s.costumes[s.costume] || s.costumes[0]} size={44} />
             <span className="sprite-name">{s.name}</span>
           </button>
         ))}
+        {onKit && (
+          <button className="sprite-card sprite-add sprite-kit" onClick={onKit} aria-label="Agregar piezas prehechas">
+            <span className="sprite-emoji">🧰</span>
+            <span className="sprite-name">Piezas</span>
+          </button>
+        )}
         <button className="sprite-card sprite-add" onClick={() => setPicker('add')} aria-label="Agregar objeto">
           <span className="sprite-emoji">➕</span>
           <span className="sprite-name">Nuevo</span>
@@ -98,7 +105,7 @@ export default function SpritePanel({ project, selectedId, onSelect, onAdd, onUp
             <span className="label">Disfraces</span>
             {sel.costumes.map((c, i) => (
               <span key={i} className={`costume ${i === sel.costume ? 'is-sel' : ''}`}>
-                <button onClick={() => onUpdate(sel.id, { costume: i })}>{c}</button>
+                <button onClick={() => onUpdate(sel.id, { costume: i })}><CostumeIcon c={c} size={30} /></button>
                 {sel.costumes.length > 1 && (
                   <button className="costume-x" aria-label="Quitar disfraz" onClick={() => {
                     const costumes = sel.costumes.filter((_, j) => j !== i);

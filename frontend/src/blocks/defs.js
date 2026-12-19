@@ -309,6 +309,8 @@ export const EASY_CATEGORIES = [
   { id: 'ez_moves', icon: '👾', name: 'Se mueve solo', short: 'Solo', colour: '#7C5CFF' },
   { id: 'ez_touch', icon: '💥', name: 'Choques', short: 'Choques', colour: '#E8455B' },
   { id: 'ez_rules', icon: '🏆', name: 'Reglas', short: 'Reglas', colour: '#1FAF7A' },
+  { id: 'ez_fight', icon: '🥊', name: 'Pelea', short: 'Pelea', colour: '#C2185B' },
+  { id: 'ez_brain', icon: '🧠', name: 'Preguntas', short: 'Preguntas', colour: '#0E9F9A' },
 ];
 
 const NF = (name, value, min = 0, max = 100) => ({ type: 'field_number', name, value, min, max });
@@ -322,9 +324,24 @@ const ACTIONS = [
   ['💣 exploto y desaparezco', 'explode'],
   ['🔄 vuelvo a donde empecé', 'reset'],
   ['🦘 salto', 'jump'],
+  ['❤️ +1 vida y desaparezco', 'life'],
   ['🏆 ¡se gana el juego!', 'win'],
   ['💀 se termina el juego', 'lose'],
+  ['👉 le saco una vida', 'hurt_other'],
+  ['👉 le saco una vida y exploto', 'hurt_other_boom'],
+  ['👉 lo mando a donde empezó', 'reset_other'],
+  ['👉 lo hago saltar bien alto', 'bounce_other'],
+  ['👉 lo teletransporto', 'teleport_other'],
+  ['👉 le doy energía', 'heal_other'],
 ];
+const TOPICS = [
+  ['➕ sumas', 'sum'], ['➖ restas', 'sub'], ['✖️ tablas', 'mul'], ['➗ divisiones', 'div'], ['🔢 qué número sigue', 'next'],
+  ['✌️ el doble', 'double'], ['🔤 cómo se escribe', 'spell'], ['🍎 contar', 'count'],
+];
+const RIGHT = [['⭐ +1 punto', 'point'], ['⭐ +1 punto y desaparezco', 'coin'], ['⭐ +1 punto y voy a otro lado', 'coin_move']];
+const WHO = () => spriteOptions([['👆 el dedo', '_tap_']]);
+/** "cuando me toca X": con el dedo es "al tocar", con otro objeto es "al chocar". */
+const whoEvent = (b) => { const w = b.getFieldValue('WHO'); return JSON.stringify(w === '_tap_' ? 'tap' : 'hit:' + w); };
 const TAP_ACTIONS = [
   ['⭐ +1 punto y salto a otro lado', 'coin_move'],
   ['⭐ +1 punto y desaparezco', 'coin'],
@@ -340,7 +357,7 @@ const once = (callCode) => `E.on("flag", (s) => ${callCode});\n`;
 export const EASY_BLOCKS = [
   // ===== Jugador =====
   { type: 'ez_player', cat: 'ez_player', kind: 'card', msg: '🕹️ me muevo con %1 velocidad %2',
-    args: [D('MODE', [['⬅️⬆️➡️⬇️ las flechas', 'free'], ['⬅️➡️ flechas, solo a los costados', 'lr'], ['👆 el dedo / mouse', 'pointer']]), NF('V', 6, 1, 30)],
+    args: [D('MODE', [['⬅️⬆️➡️⬇️ las flechas', 'free'], ['⬅️➡️ flechas, solo a los costados', 'lr'], ['⬆️⬇️ flechas, solo arriba y abajo', 'ud'], ['👆 el dedo / mouse', 'pointer']]), NF('V', 6, 1, 30)],
     gen: (b) => both(`E.ez.player(s, ${fld(b, 'MODE')}, ${nf(b, 'V')})`) },
   { type: 'ez_platformer', cat: 'ez_player', kind: 'card', msg: '🦘 soy de plataformas: camino %1 y salto %2',
     args: [NF('V', 6, 1, 20), NF('J', 16, 5, 30)],
@@ -374,10 +391,29 @@ export const EASY_BLOCKS = [
     gen: (b) => both(`E.ez.anim(s, ${fld(b, 'KIND')})`) },
   { type: 'ez_platform', cat: 'ez_moves', kind: 'card', msg: '🧱 soy un piso: se me puede pisar',
     gen: () => both('E.ez.platform(s)') },
+  { type: 'ez_wall', cat: 'ez_moves', kind: 'card', msg: '🧱 soy una pared: nadie me atraviesa',
+    gen: () => both('E.ez.wall(s)') },
+
+  // ===== Pelea =====
+  { type: 'ez_fighter', cat: 'ez_fight', kind: 'card', msg: '🥊 soy luchador: %1 energía %2',
+    args: [D('CTRL', [['🎮 jugador 1 (flechas + espacio)', 'p1'], ['🎮 jugador 2 (A D W + F)', 'p2'], ['🤖 la compu', 'cpu']]), NF('HP', 10, 1, 99)],
+    gen: (b) => both(`E.ez.fighter(s, ${fld(b, 'CTRL')}, ${nf(b, 'HP')})`) },
+  { type: 'ez_health', cat: 'ez_fight', kind: 'card', msg: '💪 aguanto %1 golpes',
+    args: [NF('N', 3, 1, 99)],
+    gen: (b) => both(`E.ez.health(s, ${nf(b, 'N')})`) },
+
+  // ===== Preguntas =====
+  { type: 'ez_quiz', cat: 'ez_brain', kind: 'card', msg: '🧠 cuando me toca %1 pregunto %2 · si acierta %3 · si se equivoca %4',
+    args: [D('WHO', WHO()), D('TOPIC', TOPICS), D('RIGHT', RIGHT), D('WRONG', [['🙂 no pasa nada', 'none'], ['💔 pierde una vida', 'hurt']])],
+    gen: (b) => `E.on(${whoEvent(b)}, (s) => E.ez.quiz(s, ${fld(b, 'TOPIC')}, ${fld(b, 'RIGHT')}, ${fld(b, 'WRONG')}));\n` },
+  { type: 'ez_quiz_custom', cat: 'ez_brain', kind: 'card', msg: '✏️ cuando me toca %1 pregunto %2 y la respuesta es %3 · si acierta %4',
+    args: [D('WHO', WHO()), { type: 'field_input', name: 'Q', text: '¿Cuál es la capital de Argentina?' },
+      { type: 'field_input', name: 'A', text: 'Buenos Aires' }, D('RIGHT', RIGHT)],
+    gen: (b) => `E.on(${whoEvent(b)}, (s) => E.ez.quiz(s, "", ${fld(b, 'RIGHT')}, "none", { q: ${fld(b, 'Q')}, a: ${fld(b, 'A')} }));\n` },
 
   // ===== Choques =====
   { type: 'ez_touch', cat: 'ez_touch', kind: 'card', msg: '💥 cuando choco con %1 → %2',
-    args: [D('TARGET', spriteOptions([['💨 un disparo', '_shot_'], ['el borde', '_edge_']])), D('ACTION', ACTIONS)],
+    args: [D('TARGET', spriteOptions([['💨 un disparo', '_shot_'], ['el borde', '_edge_']], { extraLast: true })), D('ACTION', ACTIONS)],
     gen: (b) => `E.on(${JSON.stringify('hit:' + b.getFieldValue('TARGET'))}, (s) => E.ez.touch(s, ${fld(b, 'TARGET')}, ${fld(b, 'ACTION')}));\n` },
   { type: 'ez_tap', cat: 'ez_touch', kind: 'card', msg: '👆 cuando me tocan → %1',
     args: [D('ACTION', TAP_ACTIONS)],

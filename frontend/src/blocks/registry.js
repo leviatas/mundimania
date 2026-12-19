@@ -4,9 +4,10 @@ export const registry = {
   sprites: [], // [{id, name}]
 };
 
-export function spriteOptions(extra = [], { empty = ['(ninguno)', '_none_'] } = {}) {
+export function spriteOptions(extra = [], { empty = ['(ninguno)', '_none_'], extraLast = false } = {}) {
   return function () {
-    const opts = [...extra, ...registry.sprites.map((s) => [s.name, s.id])];
+    const mine = registry.sprites.map((s) => [s.name, s.id]);
+    const opts = extraLast ? [...mine, ...extra] : [...extra, ...mine];
     return opts.length ? opts : [empty];
   };
 }

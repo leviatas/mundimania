@@ -1,9 +1,10 @@
+import CostumeIcon from './CostumeIcon.jsx';
 import { useEffect, useState } from 'react';
 import Modal from './Modal.jsx';
 import { EXAMPLES } from '../examples/index.js';
 import { fetchGallery, likeRemote } from '../project.js';
 
-export default function Gallery({ onClose, onOpenExample, onOpenRemote, onNew, mode }) {
+export default function Gallery({ onClose, onOpenExample, onOpenRemote, onNew, mode, onKit }) {
   const [tab, setTab] = useState('examples');
   const [items, setItems] = useState(null);
   const [error, setError] = useState(null);
@@ -27,13 +28,19 @@ export default function Gallery({ onClose, onOpenExample, onOpenRemote, onNew, m
 
       {tab === 'examples' && (
         <div className="cards">
+          {mode === 'facil' && onKit && (
+            <button className="card card-new card-kit" onClick={onKit}>
+              <div className="card-thumb">🧰</div>
+              <div className="card-title">Juego medio armado</div>
+            </button>
+          )}
           <button className="card card-new" onClick={onNew}>
             <div className="card-thumb">✨</div>
             <div className="card-title">Proyecto nuevo</div>
           </button>
           {(mode === 'facil' ? [...EXAMPLES.filter((x) => x.mode === 'facil'), ...EXAMPLES.filter((x) => x.mode !== 'facil')] : EXAMPLES).map((ex, i) => (
             <button key={i} className="card" onClick={() => onOpenExample(ex)}>
-              <div className="card-thumb">{ex.sprites.map((s) => s.costumes[0]).slice(0, 4).join('')}</div>
+              <div className="card-thumb">{[...new Set(ex.sprites.map((s) => s.costumes[0]))].slice(0, 4).map((c, j) => <CostumeIcon key={j} c={c} size={34} />)}</div>
               <div className="card-title">{ex.title}</div>
             </button>
           ))}

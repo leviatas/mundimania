@@ -7,9 +7,35 @@ import { playSound } from './audio.js';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const num = (v, def, lo, hi) => { const n = Number(v); return clamp(Number.isFinite(n) ? n : def, lo, hi); };
 const rand = (a, b) => a + Math.random() * (b - a);
+const ri = (a, b) => Math.floor(rand(a, b + 1));
+
+/** Preguntas para los juegos didácticos. */
+export function makeQuestion(topic) {
+  switch (topic) {
+    case 'sub': { const a = ri(2, 20), b = ri(1, a); return { q: `¿Cuánto es ${a} − ${b}?`, a: String(a - b) }; }
+    case 'mul': { const a = ri(2, 10), b = ri(1, 10); return { q: `¿Cuánto es ${a} × ${b}?`, a: String(a * b) }; }
+    case 'div': { const b = ri(2, 10), r = ri(1, 10); return { q: `¿Cuánto es ${b * r} ÷ ${b}?`, a: String(r) }; }
+    case 'next': { const st = ri(1, 30), k = ri(2, 5); return { q: `¿Qué número sigue? ${st}, ${st + k}, ${st + 2 * k}, …`, a: String(st + 3 * k) }; }
+    case 'double': { const a = ri(2, 50); return { q: `¿Cuál es el doble de ${a}?`, a: String(a * 2) }; }
+    case 'spell': {
+      const W = [['🐱', 'gato'], ['🐶', 'perro'], ['🌳', 'arbol'], ['☀️', 'sol'], ['🍎', 'manzana'], ['🐟', 'pez'], ['🏠', 'casa'], ['🌙', 'luna'], ['🐸', 'rana'], ['🍌', 'banana'], ['🚗', 'auto'], ['⭐', 'estrella']];
+      const [e, w] = W[ri(0, W.length - 1)];
+      return { q: `¿Cómo se escribe ${e}?`, a: w };
+    }
+    case 'count': { const n = ri(2, 9), e = ['⭐', '🍎', '🐟', '🎈', '🌸'][ri(0, 4)]; return { q: `¿Cuántos hay? ${e.repeat(n)}`, a: String(n) }; }
+    default: { const a = ri(1, 10), b = ri(1, 10); return { q: `¿Cuánto es ${a} + ${b}?`, a: String(a + b) }; }
+  }
+}
 
 export function createEasy(E, STOP) {
   const key = (k) => E.keys.has(k);
+  /** ¿Se apretó la tecla desde la última vez que preguntó este objeto? (cuenta cada toque) */
+  const tapped = (s, k) => {
+    const n = E.keyTaps[k] || 0, seen = (s._taps ||= {});
+    const was = seen[k] ?? n;
+    seen[k] = n;
+    return n > was;
+  };
   const api = () => E.api;
   /** Un punto al azar dentro de lo que se ve, sin pegarse a los bordes. */
   const randomInView = (m = 30) => {
@@ -20,6 +46,34 @@ export function createEasy(E, STOP) {
     };
   };
   const face = (s, dx) => { if (dx && s.rotation !== 'all') s.dir = dx < 0 ? -90 : 90; };
+  const overlap = (a, b) => a.l < b.r && a.r > b.l && a.b < b.t && a.t > b.b;
+  /** ¿El objeto está metido en una pared? (las paredes frenan a los que caminan sin física) */
+  const inWall = (s) => {
+    const a = s.bbox(), m = 3;
+    const box = { l: a.l + m, r: a.r - m, b: a.b + m, t: a.t - m };
+    return E.sprites.some((o) => o !== s && o.wall && o.visible && !o.deleted && overlap(box, o.bbox()));
+  };
+  /** Mueve de a un eje, sin atravesar paredes. */
+  const step = (s, dx, dy) => {
+    if (dx) { s.x += dx; if (inWall(s)) s.x -= dx; }
+    if (dy) { s.y += dy; if (inWall(s)) s.y -= dy; }
+  };
+
+  /** Un golpe (de un luchador o de un disparo) a un objeto con energía. */
+  function damage(o, n, dir) {
+    if (!o.hpMax || o.hp <= 0 || o._safe || o.deleted) return;
+    o.hp = Math.max(0, o.hp - n);
+    playSound(o.hp > 0 ? 'tambor' : 'explosion');
+    E.explode(o, '💥', 5);
+    E.api.shake(4);
+    if (o.physics) { o.vx = dir * 9; o.vy = 7; o.onGround = false; } else step(o, dir * 24, 0);
+    o._hurtUntil = performance.now() + 250;
+    if (o.hp > 0) return;
+    if (o.isFighter) return; // el luchador se encarga de su propio K.O.
+    api().addScore(1);
+    E.explode(o, o.costumes[o.costume] || '💥', 14);
+    if (o.isClone) E.removeSprite(o); else o.visible = false;
+  }
 
   /** Desaparecer: los clones se borran; el original se esconde. */
   async function vanish(s) {
@@ -42,8 +96,67 @@ export function createEasy(E, STOP) {
   }
 
   // ---------- acciones (al chocar / al tocarlo) ----------
-  async function act(s, action) {
+  /** La copia de "target" que está chocando con s (para las acciones "👉 al otro"). */
+  function otherTouching(s, target) {
+    const a = s.bbox();
+    let best = null, bd = Infinity;
+    for (const o of E.sprites) {
+      if (o === s || o.templateId !== target || !o.visible || o.deleted) continue;
+      const b = o.bbox();
+      const d = Math.hypot(o.x - s.x, o.y - s.y);
+      if (a.l <= b.r + 6 && a.r >= b.l - 6 && a.b <= b.t + 6 && a.t >= b.b - 6 && d < bd) { best = o; bd = d; }
+    }
+    return best;
+  }
+
+  async function act(s, action, other = null) {
+    if (action.endsWith('_other') || action === 'hurt_other_boom') {
+      const o = other;
+      if (!o) return;
+      switch (action) {
+        case 'hurt_other_boom':
+        case 'hurt_other':
+          if (!o._safe) {
+            api().addLives(-1); playSound('perder'); E.api.shake(8);
+            if (api().getLives() <= 0) { api().lose(); return; }
+            if (o.physics) { o.vy = 9; o.vx = (o.x < s.x ? -1 : 1) * 7; o.onGround = false; }
+            blink(o, 1.2).catch(() => {});
+          }
+          if (action === 'hurt_other_boom') {
+            playSound('explosion'); E.explode(s, s.costumes[s.costume] || '💥', 14);
+            return vanish(s);
+          }
+          return;
+        case 'reset_other':
+          playSound('pop'); E.explode(o, '💨', 8);
+          o.setPos(o.home.x, o.home.y); o.vx = 0; o.vy = 0;
+          blink(o, 0.6).catch(() => {});
+          return;
+        case 'bounce_other':
+          playSound('salto');
+          if (o.physics) { o.vy = 24; o.onGround = false; } else { o.y += 60; }
+          return;
+        case 'teleport_other': {
+          playSound('campana'); E.explode(o, '✨', 10);
+          for (let i = 0; i < 40; i++) {
+            const p = randomInView(40);
+            o.setPos(p.x, p.y);
+            if (!o.touching(s.templateId) && !inWall(o)) break;
+          }
+          o.vx = 0; o.vy = 0;
+          return;
+        }
+        case 'heal_other':
+          playSound('moneda'); E.explode(s, '💚', 8);
+          if (o.hpMax) o.hp = Math.min(o.hpMax, o.hp + 3); else api().addLives(1);
+          return vanish(s);
+        default: return;
+      }
+    }
     switch (action) {
+      case 'life':
+        api().addLives(1); playSound('moneda'); E.explode(s, '💖', 8);
+        return vanish(s);
       case 'coin':
         api().addScore(1); playSound('moneda'); E.explode(s, '✨', 8);
         return vanish(s);
@@ -71,6 +184,11 @@ export function createEasy(E, STOP) {
       case 'win': E.explode(s, '🌟', 18); api().win(); return;
       case 'lose': api().lose(); return;
       case 'hello': playSound('pop'); await s.sayFor('¡Hola!', 1.5); return;
+      case 'superjump':
+        playSound('salto');
+        if (!s.physics) s.enablePhysics(1);
+        s.vy = 24; s.onGround = false;
+        return;
       case 'jump':
         playSound('salto');
         if (s.physics) s.jump(14);
@@ -85,15 +203,16 @@ export function createEasy(E, STOP) {
     async player(s, mode, speed) {
       const v = num(speed, 6, 0, 40);
       if (mode === 'lr') api().setControls('lr');
+      else if (mode === 'ud') api().setControls('pad');
       else if (mode === 'free') api().setControls('pad');
       for (;;) {
         if (mode === 'pointer') {
           const p = E.pointer, dx = p.x - s.x, dy = p.y - s.y, d = Math.hypot(dx, dy);
-          if (d > 2) { const k = Math.min(1, (v * 1.6) / d); s.setPos(s.x + dx * k, s.y + dy * k); face(s, Math.abs(dx) > 3 ? dx : 0); }
+          if (d > 2) { const k = Math.min(1, (v * 1.6) / d); step(s, dx * k, dy * k); face(s, Math.abs(dx) > 3 ? dx : 0); }
         } else {
-          const dx = (key('right') ? 1 : 0) - (key('left') ? 1 : 0);
+          const dx = mode === 'ud' ? 0 : (key('right') ? 1 : 0) - (key('left') ? 1 : 0);
           const dy = mode === 'lr' ? 0 : (key('up') ? 1 : 0) - (key('down') ? 1 : 0);
-          if (dx || dy) { s.setPos(s.x + dx * v, s.y + dy * v); face(s, dx); }
+          if (dx || dy) { step(s, dx * v, dy * v); face(s, dx); }
           s.keepInside();
         }
         await s.frame();
@@ -108,24 +227,25 @@ export function createEasy(E, STOP) {
       for (;;) {
         const dx = (key('right') ? 1 : 0) - (key('left') ? 1 : 0);
         if (dx) { s.vx = dx * v; face(s, dx); } else if (!s.onGround) s.vx *= 0.85;
-        if ((key('up') || key('space')) && s.onGround) { playSound('salto'); s.jump(j); }
+        const up = tapped(s, 'up') | tapped(s, 'space');
+        if ((up || key('up') || key('space')) && s.onGround) { playSound('salto'); s.jump(j); }
         await s.frame();
       }
     },
 
     async shooter(s, emoji, where) {
       const e = String(emoji || '💨').slice(0, 8);
-      let wasDown = false, next = 0;
+      let next = 0;
       for (;;) {
+        const tap = tapped(s, 'space') || tapped(s, 'z');
         const down = key('space') || key('z');
-        if (down && (!wasDown || performance.now() > next) && s.visible) {
+        if ((tap || (down && performance.now() > next)) && s.visible) {
           next = performance.now() + 280;
           const sp = 12;
           if (where === 'up') E.spawnShot(s, e, 0, sp);
           else E.spawnShot(s, e, s.dir < 0 ? -sp : sp, 0);
           playSound('laser');
         }
-        wasDown = down;
         await s.frame();
       }
     },
@@ -143,11 +263,11 @@ export function createEasy(E, STOP) {
         switch (mode) {
           case 'patrol':
             if ((sx < 0 && b.l <= w.minX) || (sx > 0 && b.r >= w.maxX)) sx = -sx;
-            s.x += sx * v;
+            { const x0 = s.x; step(s, sx * v, 0); if (s.x === x0) sx = -sx; }
             break;
           case 'updown':
             if ((sy < 0 && b.b <= w.minY) || (sy > 0 && b.t >= w.maxY)) sy = -sy;
-            s.y += sy * v;
+            { const y0 = s.y; step(s, 0, sy * v); if (s.y === y0) sy = -sy; }
             break;
           case 'bounce':
             s.move(v); s.bounceOnEdge();
@@ -227,12 +347,107 @@ export function createEasy(E, STOP) {
     },
 
     platform(s) { s.solid = true; },
+    wall(s) { s.wall = true; s.solid = true; },
+    health(s, n) { s.hpMax = s.hp = num(n, 3, 1, 99); },
+
+    // ---------- pelea ----------
+    async fighter(s, ctrl, hp) {
+      s.isFighter = true;
+      s.hpMax = s.hp = num(hp, 10, 1, 99);
+      s.enablePhysics(1);
+      s.friction = 0.35;
+      const keys = ctrl === 'p2' ? { l: 'a', r: 'd', j: 'w', hit: 'f' } : { l: 'left', r: 'right', j: 'up', hit: 'space' };
+      if (ctrl === 'p1') api().setControls('pad');
+      let ready = 0, think = 0;
+      const attack = () => {
+        const now = performance.now();
+        if (now < ready) return;
+        ready = now + 380;
+        s._punchUntil = now + 160;
+        playSound('pop');
+        const dir = s.dir < 0 ? -1 : 1, reach = s.ext.hw + 34;
+        for (const o of [...E.sprites]) {
+          if (o === s || !o.hpMax || o.hp <= 0 || !o.visible || o.deleted) continue;
+          const dx = o.x - s.x;
+          if (Math.abs(o.y - s.y) > s.ext.hh + o.ext.hh * 0.6) continue;
+          if ((dx * dir >= -8) && Math.abs(dx) <= reach + o.ext.hw) damage(o, 1, dir);
+        }
+      };
+      for (;;) {
+        if (s.hp <= 0) {
+          E.explode(s, '💫', 16); s.visible = false;
+          const alive = E.sprites.filter((o) => o.isFighter && o.hp > 0 && o.visible && !o.deleted);
+          if (alive.length <= 1) {
+            const w = alive[0];
+            if (w && w._ctrl === 'cpu') { api().lose(); E.banner = { text: `💀 Ganó ${w.name}`, color: '#ff6b6b', until: Infinity }; }
+            else { api().win(); if (w) E.banner = { text: `¡Ganó ${w.name}! 🏆`, color: '#ffd93d', until: Infinity }; }
+          }
+          return;
+        }
+        s._ctrl = ctrl;
+        const now = performance.now();
+        // pequeño empujón hacia adelante mientras pega
+        s.effects.brightness = now < (s._hurtUntil || 0) ? 60 : 0;
+        if (ctrl === 'cpu') {
+          const foes = E.sprites.filter((o) => o !== s && o.isFighter && o.hp > 0 && o.visible && !o.deleted);
+          const t = foes.sort((a, b) => Math.abs(a.x - s.x) - Math.abs(b.x - s.x))[0];
+          if (t) {
+            const dx = t.x - s.x;
+            face(s, dx);
+            if (Math.abs(dx) > s.ext.hw + t.ext.hw + 14) s.vx = Math.sign(dx) * 3.2;
+            else if (now > think) { think = now + 500 + Math.random() * 400; attack(); }
+            if (t.y > s.y + 40 && s.onGround && Math.random() < 0.03) s.jump(15);
+          }
+        } else {
+          const dx = (key(keys.r) ? 1 : 0) - (key(keys.l) ? 1 : 0);
+          if (dx) { s.vx = dx * 5; face(s, dx); } else if (!s.onGround) s.vx *= 0.85;
+          if (key(keys.j) && s.onGround) { playSound('salto'); s.jump(15); }
+          const hit = tapped(s, keys.hit) || (ctrl === 'p1' && tapped(s, 'z'));
+          if (hit) attack();
+        }
+        // la piña: el luchador se estira un poquito hacia adelante
+        s.size = s._size0 ??= s.size;
+        if (now < (s._punchUntil || 0)) s.size = s._size0 * 1.12;
+        await s.frame();
+      }
+    },
+
+    // ---------- preguntas (juegos didácticos) ----------
+    async quiz(s, topic, onRight, onWrong, custom) {
+      if (s._asking) return;
+      s._asking = true;
+      try {
+        const q = custom ? { q: String(custom.q || '¿?').slice(0, 120), a: String(custom.a ?? '') } : makeQuestion(topic);
+        await s.ask(q.q);
+        const norm = (x) => String(x).trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ');
+        if (norm(E.answer) === norm(q.a)) {
+          playSound('ganar'); E.explode(s, '✅', 10);
+          s.say('¡Muy bien! 🎉');
+          await s.wait(0.8); s.say('');
+          if (onRight === 'coin_move' || onRight === 'coin') return act(s, onRight);
+          api().addScore(1);
+        } else {
+          playSound('perder');
+          s.say(`Casi… era ${q.a}`);
+          if (onWrong === 'hurt') {
+            api().addLives(-1);
+            if (api().getLives() <= 0) { api().lose(); return; }
+          }
+          await s.wait(1.6); s.say('');
+        }
+      } finally {
+        s._asking = false;
+      }
+    },
 
     // ---------- choques y toques ----------
     async touch(s, target, action) {
       if (!s.visible) return;
-      if (target === '_shot_') E.removeShotsTouching(s);
-      await act(s, action);
+      if (target === '_shot_') {
+        E.removeShotsTouching(s);
+        if (s.hpMax && s.hp > 1) { damage(s, 1, 0); return; }
+      }
+      await act(s, action, otherTouching(s, target));
     },
     tap: (s, action) => act(s, action),
 

@@ -9,6 +9,7 @@ const Blockly = BlocklyNS.setLocale ? BlocklyNS : Reflect.get(BlocklyNS, 'defaul
 const Es = EsNS.ADD_COMMENT ? EsNS : Reflect.get(EsNS, 'default');
 import { BLOCKS as PRO_BLOCKS, CATEGORIES, EASY_BLOCKS, EASY_CATEGORIES, VARIABLE_GENERATORS } from './defs.js';
 import { DOCS, helpBus } from './docs.js';
+import { GENRES } from '../kits/genres.js';
 
 Blockly.setLocale(Es);
 // Textos de variables más amigables
@@ -104,7 +105,21 @@ export function buildToolbox(compact = false, mode = 'pro') {
   const label = (icon, name, short) => (compact ? `${icon}\n${short}` : `${icon} ${name}`);
   const cat = (c, blocks) => ({ kind: 'category', name: label(c.icon, c.name, c.short), colour: c.colour, contents: blocks.map(toolboxBlock) });
   if (mode === 'facil') {
-    return { kind: 'categoryToolbox', contents: EASY_CATEGORIES.map((c) => cat(c, EASY_BLOCKS.filter((d) => d.cat === c.id))) };
+    const byType = Object.fromEntries(EASY_BLOCKS.map((d) => [d.type, d]));
+    const genres = GENRES.map((g) => ({
+      kind: 'category', name: label(g.icon, g.name, g.name), colour: g.colour,
+      contents: [
+        { kind: 'button', text: `🎮 Empezar un juego de ${g.name.toLowerCase()} ya armado`, callbackKey: `kit:${g.id}:start` },
+        { kind: 'button', text: `🧰 Agregar piezas de ${g.name.toLowerCase()}`, callbackKey: `kit:${g.id}:pieces` },
+        { kind: 'label', text: 'Tarjetas para tus objetos 👇' },
+        ...g.cards.filter((c) => byType[c.type]).map((c) => ({ ...toolboxBlock(byType[c.type]), ...(Object.keys(c.fields || {}).length ? { fields: c.fields } : {}) })),
+      ],
+    }));
+    const all = {
+      kind: 'category', name: label('🗂️', 'Todas las tarjetas', 'Todas'), colour: '#8a8fa8',
+      contents: EASY_CATEGORIES.map((c) => cat(c, EASY_BLOCKS.filter((d) => d.cat === c.id))),
+    };
+    return { kind: 'categoryToolbox', contents: [...genres, all] };
   }
   const contents = CATEGORIES.map((c) => cat(c, PRO_BLOCKS.filter((d) => d.cat === c.id)));
   contents.splice(7, 0, { kind: 'category', name: label('📦', 'Variables', 'Variables'), colour: '#FF8C1A', custom: 'VARIABLE' });

@@ -140,6 +140,24 @@ export const DOCS = {
   gm_lose: { d: 'Termina el juego con un cartel de fin del juego.' },
   gm_controls: { d: 'Elige qué botones táctiles aparecen en tablet y celular: flechas + botones, solo izquierda/derecha o ninguno.' },
   gm_message: { d: 'Muestra un cartel grande en el medio de la pantalla durante unos segundos.' },
+
+  // ===== Súper bloques (modo Fácil) =====
+  ez_player: { d: 'Súper bloque: este objeto pasa a ser el jugador y se mueve solo con las flechas (o los botones de la pantalla), o siguiendo al dedo / mouse. No hace falta nada más.', ej: 'En el gato: "me muevo con las flechas, velocidad 6" y ya lo podés manejar.' },
+  ez_platformer: { d: 'Súper bloque: personaje de juego de plataformas. Camina con ⬅️➡️, salta con ⬆️ o espacio y tiene gravedad (cae y se para en los pisos).', ej: 'Junto con objetos que tengan "soy un piso" armás niveles para saltar.' },
+  ez_shooter: { d: 'Súper bloque: al apretar espacio (o el botón A) sale un disparo. Los objetos con "cuando choco con 💨 un disparo" reaccionan.', ej: 'Nave: "disparo 💨 hacia arriba". Marcianos: "cuando choco con un disparo → +1 punto y exploto".' },
+  ez_camera: { d: 'Súper bloque: la cámara acompaña a este objeto, así el mundo puede ser más grande que la pantalla.' },
+  ez_move: { d: 'Súper bloque: el objeto se mueve solo de la forma que elijas (de lado a lado, rebotando, cayendo del cielo, cruzando la pantalla o paseando).', ej: 'Una fruta con "caigo del cielo" vuelve a caer desde arriba cada vez que llega al piso.' },
+  ez_chase: { d: 'Súper bloque: el objeto persigue todo el tiempo a otro objeto (o al dedo / mouse).', ej: 'Un fantasma 👻 que persigue al ratón 🐭, ¡que no te atrape!' },
+  ez_spawn: { d: 'Súper bloque: el objeto se esconde y cada tantos segundos aparece una copia nueva. Las copias hacen lo mismo que el original (moverse, chocar, etc.).', ej: 'Fruta con "aparecen copias mías cada 1 seg arriba" + "caigo del cielo" = lluvia de frutas.' },
+  ez_anim: { d: 'Súper bloque: le da vida al objeto con una animación que se repite: latir, flotar, girar, cambiar de disfraz o cambiar de colores.' },
+  ez_platform: { d: 'Súper bloque: el objeto se vuelve sólido, como un piso. Los personajes de plataformas se pueden parar encima (y viajan con él si se mueve).' },
+  ez_touch: { d: 'Súper bloque: qué le pasa a ESTE objeto cuando choca con otro: sumar puntos, perder una vida, explotar, volver al inicio, ganar o perder.', ej: 'En la moneda: "cuando choco con Gato → +1 punto y desaparezco". En el gato: "cuando choco con Fantasma → pierdo una vida".' },
+  ez_tap: { d: 'Súper bloque: qué hace el objeto cuando alguien lo toca con el dedo o le hace clic mientras se juega.', ej: 'Topo 🐹 con "+1 punto y salto a otro lado": ¡un juego de atrapar topos!' },
+  ez_goal: { d: 'Súper bloque (regla): muestra los puntos y el juego se gana al llegar a esa cantidad. Ponelo en un solo objeto.' },
+  ez_lives: { d: 'Súper bloque (regla): muestra las vidas ❤️. Cuando se terminan, se pierde. Ponelo en un solo objeto.' },
+  ez_timer: { d: 'Súper bloque (regla): una cuenta regresiva en pantalla. Cuando llega a cero se gana (¡sobreviviste!) o se pierde (¡se acabó el tiempo!).' },
+  ez_background: { d: 'Súper bloque (regla): elige el fondo del escenario al empezar el juego.' },
+  ez_say: { d: 'Súper bloque: al empezar, el objeto dice ese texto en un globito durante 3 segundos.', ej: 'Para explicar el juego: "¡Atrapá las frutas y esquivá las bombas!".' },
 };
 
 /** Ideas básicas: cómo funciona Mundimanía (primera sección del manual). */

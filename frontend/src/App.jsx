@@ -13,6 +13,7 @@ import { generateCode } from './blocks/setup.js';
 import { registry } from './blocks/registry.js';
 import {
   newProject, newSprite, uid, loadLocal, saveLocal, saveRemote, loadRemote, isOwned, countPlay, getAuthor, setAuthor,
+  projectMode, getModePref, setModePref,
 } from './project.js';
 
 // Mismo criterio que el CSS: celular, tablet vertical o teléfono acostado.
@@ -34,7 +35,7 @@ export default function App() {
   const playMode = route?.mode === 'play';
   const saved = useMemo(() => (route ? null : loadLocal()), [route]);
 
-  const [project, setProject] = useState(() => saved?.project || { ...newProject(), author: getAuthor() });
+  const [project, setProject] = useState(() => saved?.project || { ...newProject(getModePref()), author: getAuthor() });
   const [serverId, setServerId] = useState(saved?.serverId || null);
   const [selectedId, setSelectedId] = useState(() => (saved?.project || project).sprites[0]?.id);
   const [loadKey, setLoadKey] = useState(0);
@@ -222,6 +223,18 @@ export default function App() {
 
   const selected = project.sprites.find((s) => s.id === selectedId) || project.sprites[0];
 
+  // ---------- modo Fácil (súper bloques) / Pro (todos los bloques) ----------
+  const mode = projectMode(project);
+  const setMode = (m) => {
+    if (m === mode) return;
+    commit((p) => ({ ...p, mode: m }));
+    setModePref(m);
+    setView('code');
+    notify(m === 'facil'
+      ? '⭐ Modo Fácil: cada súper bloque ya es un comportamiento entero. ¡Arrastrá tarjetas y tocá ▶!'
+      : '🧩 Modo Pro: todos los bloques para armar a tu manera (los súper bloques están al final de la lista)');
+  };
+
   // ---------- ayuda: bienvenida, tutorial, recorrido y manual ----------
   useEffect(() => {
     helpBus.open = (type) => setManual({ focus: type });
@@ -302,11 +315,17 @@ export default function App() {
   }
 
   return (
-    <div className={`app view-${view}`}>
+    <div className={`app view-${view} mode-${mode}`}>
       <header className="topbar">
         <div className="brand" title="Mundimanía">
           <span className="brand-logo">🧩</span>
           <span className="brand-name">Mundi<b>manía</b></span>
+        </div>
+        <div className="mode-switch" role="group" aria-label="Modo del editor">
+          <button className={mode === 'facil' ? 'is-sel' : ''} aria-pressed={mode === 'facil'} onClick={() => setMode('facil')}
+            title="Modo Fácil: súper bloques que ya traen todo armado">⭐<span> Fácil</span></button>
+          <button className={mode === 'pro' ? 'is-sel' : ''} aria-pressed={mode === 'pro'} onClick={() => setMode('pro')}
+            title="Modo Pro: todos los bloques">🧩<span> Pro</span></button>
         </div>
         <input className="title-input" value={project.title} maxLength={60} aria-label="Nombre del proyecto"
           onChange={(e) => commit((p) => ({ ...p, title: e.target.value }))} />
@@ -352,7 +371,7 @@ export default function App() {
             </div>
           )}
           <BlocklyEditor sprite={selected} loadKey={loadKey} variables={project.variables} onChange={onBlocksChange}
-            onVariables={onVariables} apiRef={editorRef} />
+            onVariables={onVariables} apiRef={editorRef} mode={mode} />
         </section>
 
         <section className="pane pane-side">
@@ -383,9 +402,9 @@ export default function App() {
       </nav>
 
       {modal === 'gallery' && (
-        <Gallery
+        <Gallery mode={mode}
           onClose={() => setModal(null)}
-          onNew={() => { if (confirmReplace()) { replaceProject({ ...newProject(), author: getAuthor() }); history.replaceState(null, '', '#/'); setModal(null); } }}
+          onNew={() => { if (confirmReplace()) { replaceProject({ ...newProject(mode), author: getAuthor() }); history.replaceState(null, '', '#/'); setModal(null); } }}
           onOpenExample={(ex) => { if (confirmReplace()) { replaceProject({ ...ex, author: getAuthor() }); history.replaceState(null, '', '#/'); setModal(null); notify('Ejemplo cargado: tocá ▶ para probarlo'); } }}
           onOpenRemote={async (id) => {
             if (!confirmReplace()) return;
@@ -405,7 +424,7 @@ export default function App() {
       )}
       {tour && <Tour setView={setView} onClose={() => { setTour(false); setView('code'); }} />}
       {help && <HelpMenu welcome={help === 'welcome'} onPick={pickHelp} onClose={help === 'welcome' ? closeWelcome : () => setHelp(null)} />}
-      {manual && <Manual focus={manual.focus} onClose={() => setManual(null)} onUse={addBlockFromManual} />}
+      {manual && <Manual mode={mode} focus={manual.focus} onClose={() => setManual(null)} onUse={addBlockFromManual} />}
       {tutorial && <Tutorial project={project} engineRef={engineRef} editorRef={editorRef} setView={setView}
         onStart={startTutorial} onManual={() => setManual({})} onClose={() => { setTutorial(false); setView('code'); }} />}
       {toast && <div className={`toast toast-${toast.kind}`} key={toast.id}>{toast.msg}</div>}

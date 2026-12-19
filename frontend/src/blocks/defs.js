@@ -298,3 +298,105 @@ export const VARIABLE_GENERATORS = {
     return `V[${k}] = E.n(V[${k}]) + ${num(b, g, 'DELTA')};\n`;
   },
 };
+
+// =============================================================================
+// Modo Fácil: "súper bloques". Cada uno es una tarjeta suelta que ya trae un
+// comportamiento completo (no hace falta "al hacer clic en ▶" ni "por siempre").
+// Generan solo llamadas a E.ez.* con valores escapados.
+// =============================================================================
+export const EASY_CATEGORIES = [
+  { id: 'ez_player', icon: '🦸', name: 'Jugador', short: 'Jugador', colour: '#FF7A45' },
+  { id: 'ez_moves', icon: '👾', name: 'Se mueve solo', short: 'Solo', colour: '#7C5CFF' },
+  { id: 'ez_touch', icon: '💥', name: 'Choques', short: 'Choques', colour: '#E8455B' },
+  { id: 'ez_rules', icon: '🏆', name: 'Reglas', short: 'Reglas', colour: '#1FAF7A' },
+];
+
+const NF = (name, value, min = 0, max = 100) => ({ type: 'field_number', name, value, min, max });
+/** Número de un campo como literal JS seguro. */
+const nf = (b, name) => { const v = Number(b.getFieldValue(name)); return String(Number.isFinite(v) ? v : 0); };
+const ACTIONS = [
+  ['⭐ +1 punto y desaparezco', 'coin'],
+  ['⭐ +1 punto y aparezco en otro lado', 'coin_move'],
+  ['💥 +1 punto y exploto', 'zap'],
+  ['💔 pierdo una vida', 'hurt'],
+  ['💣 exploto y desaparezco', 'explode'],
+  ['🔄 vuelvo a donde empecé', 'reset'],
+  ['🦘 salto', 'jump'],
+  ['🏆 ¡se gana el juego!', 'win'],
+  ['💀 se termina el juego', 'lose'],
+];
+const TAP_ACTIONS = [
+  ['⭐ +1 punto y salto a otro lado', 'coin_move'],
+  ['⭐ +1 punto y desaparezco', 'coin'],
+  ['💣 exploto y desaparezco', 'explode'],
+  ['💬 digo ¡Hola!', 'hello'],
+  ['🦘 salto', 'jump'],
+  ['🏆 ¡se gana el juego!', 'win'],
+];
+/** Corre al empezar en el objeto y también en cada copia (clon) que nazca. */
+const both = (callCode) => `E.on("flag", (s) => ${callCode});\nE.on("clone", (s) => ${callCode});\n`;
+const once = (callCode) => `E.on("flag", (s) => ${callCode});\n`;
+
+export const EASY_BLOCKS = [
+  // ===== Jugador =====
+  { type: 'ez_player', cat: 'ez_player', kind: 'card', msg: '🕹️ me muevo con %1 velocidad %2',
+    args: [D('MODE', [['⬅️⬆️➡️⬇️ las flechas', 'free'], ['⬅️➡️ flechas, solo a los costados', 'lr'], ['👆 el dedo / mouse', 'pointer']]), NF('V', 6, 1, 30)],
+    gen: (b) => both(`E.ez.player(s, ${fld(b, 'MODE')}, ${nf(b, 'V')})`) },
+  { type: 'ez_platformer', cat: 'ez_player', kind: 'card', msg: '🦘 soy de plataformas: camino %1 y salto %2',
+    args: [NF('V', 6, 1, 20), NF('J', 16, 5, 30)],
+    gen: (b) => both(`E.ez.platformer(s, ${nf(b, 'V')}, ${nf(b, 'J')})`) },
+  { type: 'ez_shooter', cat: 'ez_player', kind: 'card', msg: '🔫 disparo %1 %2 con espacio / botón A',
+    args: [D('EMOJI', [['💨', '💨'], ['🔥', '🔥'], ['⭐', '⭐'], ['💧', '💧'], ['⚡', '⚡'], ['🟡', '🟡'], ['❤️', '❤️']]),
+      D('DIR', [['hacia donde miro', 'face'], ['hacia arriba ⬆️', 'up']])],
+    gen: (b) => both(`E.ez.shooter(s, ${fld(b, 'EMOJI')}, ${fld(b, 'DIR')})`) },
+  { type: 'ez_camera', cat: 'ez_player', kind: 'card', msg: '🎥 la cámara me sigue',
+    gen: () => once('E.ez.camera(s)') },
+
+  // ===== Se mueve solo =====
+  { type: 'ez_move', cat: 'ez_moves', kind: 'card', msg: '%1 velocidad %2',
+    args: [D('MODE', [
+      ['↔️ voy y vengo de lado a lado', 'patrol'],
+      ['↕️ subo y bajo', 'updown'],
+      ['🏓 reboto por todos lados', 'bounce'],
+      ['🌧️ caigo del cielo', 'fall'],
+      ['⬅️ cruzo la pantalla hacia la izquierda', 'left'],
+      ['🦋 paseo por cualquier lado', 'wander'],
+    ]), NF('V', 3, 1, 30)],
+    gen: (b) => both(`E.ez.move(s, ${fld(b, 'MODE')}, ${nf(b, 'V')})`) },
+  { type: 'ez_chase', cat: 'ez_moves', kind: 'card', msg: '😈 persigo a %1 velocidad %2',
+    args: [D('TARGET', spriteOptions([['👆 dedo / mouse', '_pointer_']])), NF('V', 2, 1, 20)],
+    gen: (b) => both(`E.ez.chase(s, ${fld(b, 'TARGET')}, ${nf(b, 'V')})`) },
+  { type: 'ez_spawn', cat: 'ez_moves', kind: 'card', msg: '🥚 aparecen copias mías cada %1 seg %2',
+    args: [NF('SECS', 1, 0.2, 60), D('WHERE', [['arriba', 'top'], ['a la derecha', 'right'], ['en cualquier lugar', 'random']])],
+    gen: (b) => once(`E.ez.spawn(s, ${nf(b, 'SECS')}, ${fld(b, 'WHERE')})`) },
+  { type: 'ez_anim', cat: 'ez_moves', kind: 'card', msg: '✨ animación: %1',
+    args: [D('KIND', [['💓 latir', 'pulse'], ['🎈 flotar', 'float'], ['🌀 girar', 'spin'], ['🎞️ cambiar de disfraz', 'costume'], ['🌈 colores', 'rainbow']])],
+    gen: (b) => both(`E.ez.anim(s, ${fld(b, 'KIND')})`) },
+  { type: 'ez_platform', cat: 'ez_moves', kind: 'card', msg: '🧱 soy un piso: se me puede pisar',
+    gen: () => both('E.ez.platform(s)') },
+
+  // ===== Choques =====
+  { type: 'ez_touch', cat: 'ez_touch', kind: 'card', msg: '💥 cuando choco con %1 → %2',
+    args: [D('TARGET', spriteOptions([['💨 un disparo', '_shot_'], ['el borde', '_edge_']])), D('ACTION', ACTIONS)],
+    gen: (b) => `E.on(${JSON.stringify('hit:' + b.getFieldValue('TARGET'))}, (s) => E.ez.touch(s, ${fld(b, 'TARGET')}, ${fld(b, 'ACTION')}));\n` },
+  { type: 'ez_tap', cat: 'ez_touch', kind: 'card', msg: '👆 cuando me tocan → %1',
+    args: [D('ACTION', TAP_ACTIONS)],
+    gen: (b) => `E.on("tap", (s) => E.ez.tap(s, ${fld(b, 'ACTION')}));\n` },
+
+  // ===== Reglas =====
+  { type: 'ez_goal', cat: 'ez_rules', kind: 'card', msg: '🏆 se gana juntando %1 puntos',
+    args: [NF('N', 10, 1, 9999)],
+    gen: (b) => once(`E.ez.goal(s, ${nf(b, 'N')})`) },
+  { type: 'ez_lives', cat: 'ez_rules', kind: 'card', msg: '❤️ hay %1 vidas (sin vidas se pierde)',
+    args: [NF('N', 3, 1, 9)],
+    gen: (b) => once(`E.ez.lives(s, ${nf(b, 'N')})`) },
+  { type: 'ez_timer', cat: 'ez_rules', kind: 'card', msg: '⏱️ cuenta regresiva de %1 seg: al terminar %2',
+    args: [NF('SECS', 30, 1, 600), D('RESULT', [['🏆 se gana', 'win'], ['💀 se pierde', 'lose']])],
+    gen: (b) => once(`E.ez.timer(s, ${nf(b, 'SECS')}, ${fld(b, 'RESULT')})`) },
+  { type: 'ez_background', cat: 'ez_rules', kind: 'card', msg: '🖼️ el fondo es %1',
+    args: [D('BG', BACKGROUNDS)],
+    gen: (b) => once(`E.ez.background(s, ${fld(b, 'BG')})`) },
+  { type: 'ez_say', cat: 'ez_rules', kind: 'card', msg: '💬 al empezar digo %1',
+    args: [{ type: 'field_input', name: 'TEXT', text: '¡A jugar!' }],
+    gen: (b) => once(`E.ez.say(s, ${fld(b, 'TEXT')})`) },
+];

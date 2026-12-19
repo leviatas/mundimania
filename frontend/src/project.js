@@ -23,9 +23,22 @@ export function newSprite(emoji = '🐱', name, others = []) {
   };
 }
 
-export function newProject() {
+/** Modo del editor: 'facil' (súper bloques) o 'pro' (todos los bloques). */
+export const projectMode = (p) => (p?.mode === 'facil' ? 'facil' : 'pro');
+const LS_MODE = 'mundimania:mode';
+export const getModePref = () => (localStorage.getItem(LS_MODE) === 'facil' ? 'facil' : 'pro');
+export const setModePref = (m) => { try { localStorage.setItem(LS_MODE, m); } catch { /* sin espacio */ } };
+
+export function newProject(mode = 'pro') {
   const cat = newSprite('🐱', 'Gato');
   cat.x = 0; cat.y = 0;
+  if (mode === 'facil') {
+    cat.blocks = { blocks: { languageVersion: 0, blocks: [
+      { type: 'ez_say', x: 30, y: 30, fields: { TEXT: '¡Hola! 🐱' } },
+      { type: 'ez_player', x: 30, y: 110, fields: { MODE: 'free', V: 6 } },
+    ] } };
+    return { version: 1, mode, title: 'Mi juego', author: '', background: 'cielo', variables: [], controls: 'auto', sprites: [cat] };
+  }
   cat.blocks = {
     blocks: {
       languageVersion: 0,

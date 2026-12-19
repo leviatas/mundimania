@@ -7,7 +7,7 @@ import * as EsNS from 'blockly/msg/es';
 // (en Node, para pruebas, los módulos llegan envueltos en .default)
 const Blockly = BlocklyNS.setLocale ? BlocklyNS : Reflect.get(BlocklyNS, 'default');
 const Es = EsNS.ADD_COMMENT ? EsNS : Reflect.get(EsNS, 'default');
-import { BLOCKS, CATEGORIES, VARIABLE_GENERATORS } from './defs.js';
+import { BLOCKS as PRO_BLOCKS, CATEGORIES, EASY_BLOCKS, EASY_CATEGORIES, VARIABLE_GENERATORS } from './defs.js';
 import { DOCS, helpBus } from './docs.js';
 
 Blockly.setLocale(Es);
@@ -17,7 +17,8 @@ Blockly.Msg.NEW_VARIABLE_TITLE = 'Nombre de la nueva variable:';
 Blockly.Msg.VARIABLES_SET = 'fijar %1 a %2';
 Blockly.Msg.MATH_CHANGE_TITLE = 'sumar a %1 %2';
 
-const catColour = Object.fromEntries(CATEGORIES.map((c) => [c.id, c.colour]));
+const BLOCKS = [...PRO_BLOCKS, ...EASY_BLOCKS];
+const catColour = Object.fromEntries([...CATEGORIES, ...EASY_CATEGORIES].map((c) => [c.id, c.colour]));
 const HAT_KINDS = new Set(['hat']);
 
 let registered = false;
@@ -41,6 +42,7 @@ export function registerBlocks() {
       case 'num': def.output = 'Number'; break;
       case 'str': def.output = 'String'; break;
       case 'bool': def.output = 'Boolean'; break;
+      case 'card': break; // súper bloque: una tarjeta suelta, sin encastres
       default: def.output = null;
     }
     // Los números y textos se pueden mezclar libremente (como en Scratch).
@@ -86,22 +88,27 @@ export function registerBlocks() {
 }
 
 // Bloques sueltos que no cuelgan de un evento se marcan como desactivados visualmente.
-export const HAT_TYPES = new Set(BLOCKS.filter((d) => d.kind === 'hat').map((d) => d.type));
+export const HAT_TYPES = new Set(BLOCKS.filter((d) => d.kind === 'hat' || d.kind === 'card').map((d) => d.type));
 
-/** compact = celular: ícono arriba y palabra corta abajo, en una columna angosta. */
-export function buildToolbox(compact = false) {
+const toolboxBlock = (d) => {
+  const inputs = {};
+  for (const a of d.args || []) if (a._shadow) inputs[a.name] = { shadow: a._shadow };
+  return { kind: 'block', type: d.type, inputs };
+};
+
+/**
+ * compact = celular: ícono arriba y palabra corta abajo, en una columna angosta.
+ * mode 'facil' = solo los súper bloques; 'pro' = todos los bloques (y los súper bloques al final).
+ */
+export function buildToolbox(compact = false, mode = 'pro') {
   const label = (icon, name, short) => (compact ? `${icon}\n${short}` : `${icon} ${name}`);
-  const contents = CATEGORIES.map((c) => ({
-    kind: 'category',
-    name: label(c.icon, c.name, c.short),
-    colour: c.colour,
-    contents: BLOCKS.filter((d) => d.cat === c.id).map((d) => {
-      const inputs = {};
-      for (const a of d.args || []) if (a._shadow) inputs[a.name] = { shadow: a._shadow };
-      return { kind: 'block', type: d.type, inputs };
-    }),
-  }));
+  const cat = (c, blocks) => ({ kind: 'category', name: label(c.icon, c.name, c.short), colour: c.colour, contents: blocks.map(toolboxBlock) });
+  if (mode === 'facil') {
+    return { kind: 'categoryToolbox', contents: EASY_CATEGORIES.map((c) => cat(c, EASY_BLOCKS.filter((d) => d.cat === c.id))) };
+  }
+  const contents = CATEGORIES.map((c) => cat(c, PRO_BLOCKS.filter((d) => d.cat === c.id)));
   contents.splice(7, 0, { kind: 'category', name: label('📦', 'Variables', 'Variables'), colour: '#FF8C1A', custom: 'VARIABLE' });
+  contents.push(cat({ icon: '⭐', name: 'Súper bloques', short: 'Súper', colour: '#FF7A45' }, EASY_BLOCKS));
   return { kind: 'categoryToolbox', contents };
 }
 

@@ -3,7 +3,7 @@ import Modal from './Modal.jsx';
 import { EXAMPLES } from '../examples/index.js';
 import { fetchGallery, likeRemote } from '../project.js';
 
-export default function Gallery({ onClose, onOpenExample, onOpenRemote, onNew }) {
+export default function Gallery({ onClose, onOpenExample, onOpenRemote, onNew, mode }) {
   const [tab, setTab] = useState('examples');
   const [items, setItems] = useState(null);
   const [error, setError] = useState(null);
@@ -31,7 +31,7 @@ export default function Gallery({ onClose, onOpenExample, onOpenRemote, onNew })
             <div className="card-thumb">✨</div>
             <div className="card-title">Proyecto nuevo</div>
           </button>
-          {EXAMPLES.map((ex, i) => (
+          {(mode === 'facil' ? [...EXAMPLES.filter((x) => x.mode === 'facil'), ...EXAMPLES.filter((x) => x.mode !== 'facil')] : EXAMPLES).map((ex, i) => (
             <button key={i} className="card" onClick={() => onOpenExample(ex)}>
               <div className="card-thumb">{ex.sprites.map((s) => s.costumes[0]).slice(0, 4).join('')}</div>
               <div className="card-title">{ex.title}</div>

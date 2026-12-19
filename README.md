@@ -10,6 +10,14 @@ superpoderes, pensada para usarse cómodamente en **tablet y celular**.
   - 🪐 **Física**: gravedad, saltos, velocidad, rebote, fricción y plataformas sólidas (¡juegos de plataformas en minutos!).
   - ✨ **Efectos**: explosiones de partículas, confeti, sacudir pantalla, destellos, rastro/lápiz arcoíris, sellos y **cámara que sigue** al personaje.
   - 🎮 **Juego**: puntos, vidas y nivel con marcador automático, carteles, "¡ganaste!" / "fin del juego" y controles táctiles.
+- **Modo Fácil ⭐ / Pro 🧩** (selector arriba, en la barra): el modo Fácil cambia la caja de bloques por **súper bloques**,
+  tarjetas sueltas que ya traen un comportamiento entero (sin "al hacer clic en ▶" ni "por siempre"):
+  - 🦸 **Jugador**: moverse con flechas / a los costados / con el dedo, personaje de plataformas, disparar, cámara que sigue.
+  - 👾 **Se mueve solo**: ir y venir, rebotar, caer del cielo, cruzar la pantalla, pasear, perseguir, aparecer copias, animaciones, ser un piso.
+  - 💥 **Choques**: "cuando choco con X → +1 punto / pierdo una vida / exploto / vuelvo al inicio / se gana / se pierde" y "cuando me tocan → …".
+  - 🏆 **Reglas**: ganar con N puntos, vidas, cuenta regresiva, fondo, mensaje al empezar.
+  Trae 5 juegos de ejemplo armados solo con súper bloques. En modo Pro los súper bloques siguen disponibles en la última categoría
+  y los dos tipos de bloques se pueden mezclar.
 - **Eventos potentes**: al chocar con otro objeto, al tocar un objeto, al tocar el escenario, mensajes, clones.
 - **Sensores extra**: inclinación del dispositivo (tablet/celu), dedo/mouse, cronómetro, preguntar y responder.
 - **Sonidos sintetizados** (sin archivos): pop, moneda, salto, láser, explosión, notas musicales y voz en voz alta.

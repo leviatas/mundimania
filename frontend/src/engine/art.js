@@ -109,6 +109,27 @@ function stonePlatform(c, f, W, H) {
   c.lineWidth = f * 0.04; c.strokeStyle = '#555d70'; c.stroke();
 }
 
+function icePlatform(c, f, W, H) {
+  const x = -W / 2, y = -H / 2;
+  rr(c, x, y, W, H, f * 0.14);
+  c.fillStyle = lin(c, 0, y, 0, y + H, ['#f2fcff', '#a9e4ff', '#5ab8ee']);
+  c.fill();
+  c.save(); c.clip();
+  // brillos en diagonal
+  c.strokeStyle = 'rgba(255,255,255,.75)'; c.lineCap = 'round';
+  for (let i = 0; i < W / (f * 0.55); i++) {
+    const sx = x + f * 0.2 + i * f * 0.55 + hash(i * 3.1) * f * 0.2;
+    c.lineWidth = f * (0.04 + hash(i) * 0.04);
+    c.beginPath(); c.moveTo(sx, y + H * 0.75); c.lineTo(sx + H * 0.35, y + H * 0.25); c.stroke();
+  }
+  // nieve arriba
+  c.fillStyle = '#ffffff';
+  c.fillRect(x, y, W, f * 0.07);
+  c.restore();
+  rr(c, x, y, W, H, f * 0.14);
+  c.lineWidth = f * 0.04; c.strokeStyle = '#3d8fc9'; c.stroke();
+}
+
 function woodPlatform(c, f, W, H) {
   const x = -W / 2, y = -H / 2;
   const planks = Math.max(2, Math.round(W / (f * 0.5)));
@@ -464,6 +485,7 @@ export const ART = {
   piso: { name: 'Piso de pasto', w: 2.6, h: 0.8, draw: (c, f, W, H) => grassPlatform(c, f, W, H, 1) },
   suelo: { name: 'Suelo largo', w: 8.6, h: 1, draw: (c, f, W, H) => grassPlatform(c, f, W, H, 7) },
   piedra: { name: 'Piso de piedra', w: 2.6, h: 0.7, draw: stonePlatform },
+  hielo: { name: 'Piso de hielo', w: 2.6, h: 0.55, draw: icePlatform },
   madera: { name: 'Puente de madera', w: 2.6, h: 0.42, draw: woodPlatform },
   nube: { name: 'Nube', w: 2.3, h: 0.7, draw: cloudPlatform },
   ladrillo: { name: 'Ladrillos', w: 1, h: 1, draw: brickBlock },
@@ -485,7 +507,7 @@ export const ART = {
   arbol: { name: 'Árbol', w: 1.4, h: 1.8, draw: tree },
 };
 
-const FLAT = new Set(['piso', 'suelo', 'piedra', 'madera', 'ladrillo', 'pared', 'caja', 'lava', 'agua', 'pinchos', 'trampolin', 'bandera', 'cofre', 'arbol']);
+const FLAT = new Set(['piso', 'suelo', 'piedra', 'hielo', 'madera', 'ladrillo', 'pared', 'caja', 'lava', 'agua', 'pinchos', 'trampolin', 'bandera', 'cofre', 'arbol']);
 
 /** Devuelve la pieza si el disfraz es un dibujo ("#piso"), o null si es un emoji. */
 export function artOf(costume) {

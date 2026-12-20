@@ -19,7 +19,9 @@ export default function ShareDialog({ project, serverId, onClose, onSave, onChan
   const save = async () => {
     setBusy(true); setError(null);
     try { setSavedId(await onSave({ shared })); }
-    catch (e) { setError(e.message === 'too_many' ? 'Guardaste muchas veces seguidas, esperá un ratito.' : 'No se pudo guardar. ¿Hay internet?'); }
+    catch (e) { setError(e.message === 'too_many' ? 'Guardaste muchas veces seguidas, esperá un ratito.'
+      : e.message === 'too_large' ? 'El proyecto quedó muy pesado (¿muchas imágenes de fondo?). Sacá alguna y probá de nuevo.'
+      : 'No se pudo guardar. ¿Hay internet?'); }
     finally { setBusy(false); }
   };
 

@@ -27,6 +27,7 @@ export const GENRES = [
         cards: [card('ez_platform')] },
       { id: 'piso', costume: '#piso', name: 'Piso', desc: 'Una plataforma para saltar', rotation: 'none', cards: [card('ez_platform')] },
       { id: 'piedra', costume: '#piedra', name: 'Piso de piedra', desc: 'Plataforma de piedra', rotation: 'none', cards: [card('ez_platform')] },
+      { id: 'hielo', costume: '#hielo', name: 'Piso de hielo', desc: 'Resbala: seguís de largo un poquito', rotation: 'none', cards: [card('ez_platform', { MOVE: 'ice' })] },
       { id: 'puente', costume: '#madera', name: 'Puente que se mueve', desc: 'Va y viene: ¡subite!', rotation: 'none',
         cards: [card('ez_platform'), card('ez_move', { MODE: 'patrol', V: 1 })] },
       { id: 'nube', costume: '#nube', name: 'Nube ascensor', desc: 'Sube y baja', rotation: 'none',

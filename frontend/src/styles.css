@@ -186,6 +186,7 @@ input { font: inherit; color: inherit; }
 .bg-row { display: flex; flex-direction: column; gap: 6px; }
 .bg-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .bg-chip { height: 36px; padding: 0 10px; border-radius: 18px; border: 2px solid var(--line); background: #fff; font-size: 13px; font-weight: 800; }
+.bg-upload { display: inline-flex; align-items: center; cursor: pointer; border-style: dashed; }
 .bg-chip.is-sel { border-color: var(--primary); background: #f0f0ff; }
 .levels-row { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
 .level-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }

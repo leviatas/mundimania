@@ -9,6 +9,7 @@ export default function Stage({ engineRef, project, selectedId, running, onRun, 
   const [controls, setControls] = useState('none');
   const [ask, setAsk] = useState(null); // {q, resolve}
   const [answer, setAnswer] = useState('');
+  const [zoom, setZoom] = useState(1);
   const cbRef = useRef(callbacks);
   cbRef.current = callbacks;
 
@@ -19,6 +20,7 @@ export default function Stage({ engineRef, project, selectedId, running, onRun, 
       onSpriteMoved: (id, x, y, dir) => cbRef.current.onSpriteMoved?.(id, x, y, dir),
       onSelect: (id) => cbRef.current.onSelect?.(id),
       onControls: (m) => setControls(m),
+      onZoom: (z) => setZoom(z),
       onAsk: (q) => new Promise((resolve) => { setAnswer(''); setAsk({ q, resolve }); }),
     });
     engineRef.current = eng;
@@ -73,7 +75,13 @@ export default function Stage({ engineRef, project, selectedId, running, onRun, 
           {project?.stage && (project.stage.w > 1 || project.stage.h > 1)
             ? 'Arrastrá los objetos o el fondo para moverte'
             : 'Arrastrá los objetos para ubicarlos'}
+          {isTouch ? ' · Pellizcá para acercar' : ' · Ctrl + rueda para acercar'}
         </div>}
+        {!running && Math.abs(zoom - 1) > 0.001 && (
+          <button className="stage-zoom" onClick={() => engineRef.current?.resetZoom()} title="Volver al tamaño normal">
+            🔍 {Math.round(zoom * 100)}%
+          </button>
+        )}
         {ask && (
           <form className="ask-box" onSubmit={submitAsk}>
             <input autoFocus value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder={ask.q} maxLength={100} />

@@ -69,7 +69,7 @@ export const GENRES = [
     desc: 'Dos luchadores, barras de energía y golpes. Jugá contra la compu o contra un amigo.',
     cards: [
       card('ez_fighter', { CTRL: 'p1', HP: 10 }), card('ez_fighter', { CTRL: 'p2', HP: 10 }), card('ez_fighter', { CTRL: 'cpu', HP: 10 }),
-      card('ez_health', { N: 5 }), card('ez_platform'), card('ez_touch', { ACTION: 'heal_other' }), card('ez_timer', { SECS: 60, RESULT: 'lose' }),
+      card('ez_intro', { TEXT: '¡Dejá al otro sin energía para ganar! 🥊' }), card('ez_health', { N: 5 }), card('ez_platform'), card('ez_touch', { ACTION: 'heal_other' }), card('ez_timer', { SECS: 60, RESULT: 'lose' }),
     ],
     pieces: [
       { id: 'ninja', costume: '🥷', name: 'Ninja', desc: 'Jugador 1: flechas y ESPACIO para pegar', role: 'player', x: -150, y: -140,
@@ -80,7 +80,7 @@ export const GENRES = [
         cards: [card('ez_fighter', { CTRL: 'cpu', HP: 10 })] },
       { id: 'monstruo', costume: '👹', name: 'Monstruo', desc: 'Rival de la compu, más fuerte', x: 150, y: -140, size: 120,
         cards: [card('ez_fighter', { CTRL: 'cpu', HP: 16 })] },
-      { id: 'tarima', costume: '#piedra', name: 'Tarima', desc: 'Plataforma para saltar arriba', rotation: 'none', y: -40, cards: [card('ez_platform')] },
+      { id: 'tarima', costume: '#piedra', name: 'Tarima', desc: 'Plataforma para saltar arriba', rotation: 'none', y: -80, cards: [card('ez_platform')] },
       { id: 'diana', costume: '#diana', name: 'Diana', desc: 'Aguanta 5 golpes y da un punto', cards: [card('ez_health', { N: 5 }), card('ez_anim', { KIND: 'float' })] },
       { id: 'cajon', costume: '#caja', name: 'Caja rompible', desc: 'Se rompe con 3 golpes', rotation: 'none', y: -150, size: 90,
         cards: [card('ez_health', { N: 3 }), card('ez_platform')] },
@@ -89,9 +89,9 @@ export const GENRES = [
     starter: {
       title: 'Mi juego de pelea', background: 'atardecer',
       sprites: [
-        ['ninja', { cards: [card('ez_say', { TEXT: 'Flechas para moverte y ESPACIO para pegar 🥊' }), card('ez_fighter', { CTRL: 'p1', HP: 10 })] }],
+        ['ninja', { cards: [card('ez_intro', { TEXT: '¡Dejá al robot sin energía para ganar! 🥊' }), card('ez_fighter', { CTRL: 'p1', HP: 10 })] }],
         ['robot', {}],
-        ['tarima', { x: 0, y: -40 }],
+        ['tarima', { x: 0, y: -80 }],
       ],
     },
   },

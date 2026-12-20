@@ -229,6 +229,7 @@ export function createEasy(E, STOP) {
     // ---------- jugador ----------
     async player(s, mode, speed) {
       const v = num(speed, 6, 0, 40);
+      s.help = { lr: '⬅️ ➡️ moverse', ud: '⬆️ ⬇️ moverse', pointer: '👆 seguí con el dedo o el mouse' }[mode] || '⬅️ ⬆️ ➡️ ⬇️ moverse';
       if (mode === 'lr') api().setControls('lr');
       else if (mode === 'ud') api().setControls('pad');
       else if (mode === 'free') api().setControls('pad');
@@ -250,6 +251,7 @@ export function createEasy(E, STOP) {
       const v = num(speed, 6, 0, 30), j = num(jump, 16, 0, 40);
       // gravedad 1 (flota, cae despacio) … 5 (normal) … 10 (cae muy rápido)
       const g = num(grav, 5, 1, 10) / 5;
+      s.help = '⬅️ ➡️ caminar · ⬆️ o ESPACIO saltar';
       api().setControls('pad');
       s.enablePhysics(g);
       s.friction = 0.3;
@@ -389,6 +391,9 @@ export function createEasy(E, STOP) {
       s.enablePhysics(1);
       s.friction = 0.35;
       const keys = ctrl === 'p2' ? { l: 'a', r: 'd', j: 'w', hit: 'f' } : { l: 'left', r: 'right', j: 'up', hit: 'space' };
+      if (ctrl === 'p1') s.help = 'Jugador 1: ⬅️ ➡️ caminar · ⬆️ saltar · ESPACIO (botón A) pegar';
+      else if (ctrl === 'p2') s.help = 'Jugador 2: A y D caminar · W saltar · F pegar';
+      else s.help = 'Lo maneja la compu: ¡ganale!';
       if (ctrl === 'p1') api().setControls('pad');
       let ready = 0, think = 0;
       const attack = () => {
@@ -428,12 +433,12 @@ export function createEasy(E, STOP) {
             face(s, dx);
             if (Math.abs(dx) > s.ext.hw + t.ext.hw + 14) s.vx = Math.sign(dx) * 3.2;
             else if (now > think) { think = now + 500 + Math.random() * 400; attack(); }
-            if (t.y > s.y + 40 && s.onGround && Math.random() < 0.03) s.jump(15);
+            if (t.y > s.y + 40 && s.onGround && Math.random() < 0.03) s.jump(17);
           }
         } else {
           const dx = (key(keys.r) ? 1 : 0) - (key(keys.l) ? 1 : 0);
           if (dx) { s.vx = dx * 5; face(s, dx); } else if (!s.onGround) s.vx *= 0.85;
-          if (key(keys.j) && s.onGround) { playSound('salto'); s.jump(15); }
+          if (key(keys.j) && s.onGround) { playSound('salto'); s.jump(17); }
           const hit = tapped(s, keys.hit) || (ctrl === 'p1' && tapped(s, 'z'));
           if (hit) attack();
         }
@@ -514,5 +519,7 @@ export function createEasy(E, STOP) {
     },
     background(s, bg) { api().setBackground(String(bg)); },
     async say(s, text) { await s.sayFor(text, 3); },
+    /** Pausa el juego al empezar y explica cómo se juega; arranca al tocar "¡A jugar!". */
+    async intro(s, text) { api().intro(text); await s.frame(); },
   };
 }

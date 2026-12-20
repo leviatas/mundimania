@@ -115,11 +115,26 @@ export function buildToolbox(compact = false, mode = 'pro') {
         ...g.cards.filter((c) => byType[c.type]).map((c) => ({ ...toolboxBlock(byType[c.type]), ...(Object.keys(c.fields || {}).length ? { fields: c.fields } : {}) })),
       ],
     }));
+    // Programar: un grupo chico de bloques de Pro para armar con "si", "repetir" y "mientras"
+    const proBy = Object.fromEntries(PRO_BLOCKS.map((d) => [d.type, d]));
+    const group = (title, types) => [{ kind: 'label', text: title }, ...types.filter((t) => proBy[t]).map((t) => toolboxBlock(proBy[t]))];
+    const code = {
+      kind: 'category', name: label('🔁', 'Programar: si, repetir', 'Programar'), colour: '#FFAB19',
+      contents: [
+        ...group('1️⃣ Cuándo empieza 👇', ['ev_flag', 'ev_key', 'ev_tap', 'ev_hit']),
+        ...group('2️⃣ Decidir y repetir 👇', ['ct_if', 'ct_if_else', 'ct_repeat', 'ct_for', 'ct_while', 'ct_repeat_until', 'ct_forever', 'ct_wait']),
+        ...group('3️⃣ Preguntas para el “si” y el “mientras” 👇', ['se_key', 'se_touching', 'ph_on_ground', 'op_compare', 'op_and', 'op_or', 'op_not']),
+        ...group('4️⃣ Qué hacer 👇', ['mo_move', 'mo_change_x', 'mo_change_y', 'mo_turn_right', 'lo_say_secs', 'ph_jump', 'so_play',
+          'lo_costume_next', 'gm_score_change', 'gm_lives_change', 'fx_explode', 'gm_level_next', 'gm_win', 'gm_lose']),
+        ...group('5️⃣ Números 👇', ['gm_score', 'gm_lives', 'mo_x', 'mo_y', 'op_random', 'op_math']),
+      ],
+    };
+    const vars = { kind: 'category', name: label('📦', 'Variables', 'Variables'), colour: '#FF8C1A', custom: 'VARIABLE' };
     const all = {
       kind: 'category', name: label('🗂️', 'Todas las tarjetas', 'Todas'), colour: '#8a8fa8',
       contents: EASY_CATEGORIES.map((c) => cat(c, EASY_BLOCKS.filter((d) => d.cat === c.id))),
     };
-    return { kind: 'categoryToolbox', contents: [...genres, all] };
+    return { kind: 'categoryToolbox', contents: [...genres, all, code, vars] };
   }
   const contents = CATEGORIES.map((c) => cat(c, PRO_BLOCKS.filter((d) => d.cat === c.id)));
   contents.splice(7, 0, { kind: 'category', name: label('📦', 'Variables', 'Variables'), colour: '#FF8C1A', custom: 'VARIABLE' });

@@ -37,6 +37,7 @@ function partsOf(d) {
       if (typeof opts === 'function') { try { opts = opts(); } catch { opts = [['…']]; } }
       out.push({ dd: opts?.[0]?.[0] ?? '…' });
     } else if (a.type === 'field_input') out.push({ txt: a.text });
+    else if (a.type === 'field_variable') out.push({ dd: a.variable });
     else if (a.type === 'field_number') out.push({ num: a.value });
     else if (a.type === 'input_value' && a._shadow?.type === 'math_number') out.push({ num: a._shadow.fields.NUM });
     else if (a.type === 'input_value' && a._shadow?.type === 'text') out.push({ txt: a._shadow.fields.TEXT });

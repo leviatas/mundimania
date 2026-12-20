@@ -108,6 +108,13 @@ export const fetchGallery = (sort = 'new') => api(`/gallery?limit=48&sort=${sort
 export const likeRemote = (id) => api(`/projects/${encodeURIComponent(id)}/like`, { method: 'POST' });
 export const countPlay = (id) => api(`/projects/${encodeURIComponent(id)}/play`, { method: 'POST' }).catch(() => {});
 export const isOwned = (id) => !!getOwned()[id];
+export const ownerKey = (id) => getOwned()[id] || null;
+/** Prueba la llave de un enlace con permiso y, si sirve, este dispositivo pasa a poder editar el proyecto. */
+export async function claimKey(id, key) {
+  const r = await api(`/projects/${encodeURIComponent(id)}/check`, { method: 'POST', headers: { 'X-Edit-Token': key } });
+  if (r.ok) setOwned(id, key);
+  return !!r.ok;
+}
 
 // ---------- niveles ----------
 // El nivel 1 vive arriba de todo en el proyecto (sprites, background, stage), igual que siempre,
@@ -140,6 +147,22 @@ export function levelWrite(p, i, view) {
   list[i] = { ...list[i], sprites: view.sprites, background: view.background, stage: view.stage };
   const top = { ...view, levels: p.levels };
   return fromLevels(top, list);
+}
+
+/** Huella de lo que se arma en el escenario (sin los bloques): si cambia, se puede deshacer. */
+export function sceneSig(p) {
+  return JSON.stringify(toLevels(p).map((l) => [l.background, l.stage, l.sprites.map(({ blocks, ...r }) => r)]));
+}
+/**
+ * El escenario de snap (objetos, lugares, fondos, niveles) con los bloques de ahora:
+ * deshacer en el escenario no borra lo que se programó después.
+ */
+export function keepCurrentBlocks(snap, cur) {
+  const blocks = new Map(toLevels(cur).flatMap((l) => l.sprites).map((s) => [s.id, s.blocks]));
+  const list = toLevels(snap).map((l) => ({
+    ...l, sprites: l.sprites.map((s) => (blocks.has(s.id) ? { ...s, blocks: blocks.get(s.id) } : s)),
+  }));
+  return fromLevels({ ...snap, title: cur.title, author: cur.author, variables: cur.variables, genre: cur.genre, mode: cur.mode }, list);
 }
 
 /** Copia de un nivel con objetos nuevos: los bloques que nombran a un objeto apuntan a su copia. */

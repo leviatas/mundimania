@@ -101,7 +101,33 @@ const PAINTERS = {
 };
 
 const cache = new Map();
+/** ¿Es una imagen propia (subida desde el dispositivo)? */
+export const isImageBg = (name) => typeof name === 'string' && name.startsWith('data:image/');
+
+/** Imagen propia: se dibuja cubriendo todo el escenario apenas termina de cargar. */
+function imageBackground(src) {
+  if (cache.has(src)) return cache.get(src);
+  const cv = document.createElement('canvas');
+  cv.width = W * 2;
+  cv.height = H * 2;
+  const c = cv.getContext('2d');
+  c.fillStyle = '#b8c4e8';
+  c.fillRect(0, 0, cv.width, cv.height);
+  const img = new Image();
+  img.onload = () => {
+    const k = Math.max(cv.width / img.width, cv.height / img.height);
+    const w = img.width * k, h = img.height * k;
+    c.drawImage(img, (cv.width - w) / 2, (cv.height - h) / 2, w, h);
+  };
+  img.src = src;
+  // pocas imágenes guardadas a la vez (cada una ocupa memoria)
+  for (const k of cache.keys()) { if (cache.size < 12) break; if (isImageBg(k)) cache.delete(k); }
+  cache.set(src, cv);
+  return cv;
+}
+
 export function getBackground(name) {
+  if (isImageBg(name)) return imageBackground(name);
   const key = PAINTERS[name] ? name : 'cielo';
   if (cache.has(key)) return cache.get(key);
   const cv = document.createElement('canvas');

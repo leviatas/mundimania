@@ -1,5 +1,5 @@
 // Motor de ejecución: escenario, objetos, hilos (programas), física, partículas.
-import { getBackground, W, H, EMOJI_FONT } from './backgrounds.js';
+import { getBackground, isImageBg, W, H, EMOJI_FONT } from './backgrounds.js';
 import { bodyProfile, bodyExtents, drawBody } from './bodies.js';
 import { playSound, playNote, speak, setVolume, audioUnlock, stopSpeech } from './audio.js';
 import { createEasy } from './easy.js';
@@ -890,6 +890,7 @@ export class Engine {
     for (const s of this.sprites) {
       if (!s.physics || s.deleted) continue;
       s._carry = null;
+      s.onIce = false;
       const { hw, hh } = s.ext;
       const prevBottom = s.y - hh;
       s.vy = clamp(s.vy - s.gravity, -40, 40);
@@ -917,6 +918,7 @@ export class Engine {
           ny = pb.t + hh;
           s.vy = Math.abs(s.vy) > 2.5 ? -s.vy * s.bounciness : 0;
           s.onGround = true;
+          if (p.slippery) s.onIce = true;
           if (mv.x) { nx += mv.x; s._carry = { x: mv.x }; }
         } else if (s.vy > 0 && s.y + hh <= pb.b + 1 && ny + hh >= pb.b) {
           // golpe de cabeza
@@ -925,7 +927,8 @@ export class Engine {
         }
       }
       if (nx !== s.x && !s.pushable) nx = this.pushBoxes(s, nx, ny, hw, hh, solids);
-      if (s.onGround) s.vx *= 1 - s.friction;
+      // en el hielo casi no hay rozamiento: sigue de largo un rato
+      if (s.onGround) s.vx *= s.onIce ? 0.95 : 1 - s.friction;
       if (Math.abs(s.vx) < 0.05) s.vx = 0;
       s.setPos(nx, ny);
     }
@@ -1118,7 +1121,7 @@ export class Engine {
 
     // fondo (con desplazamiento tipo "parallax" si la cámara se mueve)
     const bg = getBackground(this.background);
-    if (this.cam.x || this.cam.y) {
+    if ((this.cam.x || this.cam.y) && !isImageBg(this.background)) {
       const ox = ((-this.cam.x * 0.5) % W + W) % W;
       c.drawImage(bg, ox - W, 0, W, H);
       c.drawImage(bg, ox, 0, W, H);

@@ -257,7 +257,10 @@ export function createEasy(E, STOP) {
       s.friction = 0.3;
       for (;;) {
         const dx = (key('right') ? 1 : 0) - (key('left') ? 1 : 0);
-        if (dx) { s.vx = dx * v; face(s, dx); } else if (!s.onGround) s.vx *= 0.85;
+        if (s.onIce) {
+          // en el hielo cuesta arrancar y frenar: la velocidad cambia de a poquito
+          if (dx) { s.vx += (dx * v - s.vx) * 0.06; face(s, dx); }
+        } else if (dx) { s.vx = dx * v; face(s, dx); } else if (!s.onGround) s.vx *= 0.85;
         const up = tapped(s, 'up') | tapped(s, 'space');
         if ((up || key('up') || key('space')) && s.onGround) { playSound('salto'); s.jump(j); }
         await s.frame();
@@ -380,6 +383,7 @@ export function createEasy(E, STOP) {
     platform(s, move) {
       s.solid = true;
       if (move === 'push') { s.pushable = true; s.rotation = 'none'; }
+      if (move === 'ice') s.slippery = true;
     },
     wall(s) { s.wall = true; s.solid = true; },
     health(s, n) { s.hpMax = s.hp = num(n, 3, 1, 99); },

@@ -4,6 +4,27 @@ import EmojiPicker from './EmojiPicker.jsx';
 import { BACKGROUNDS } from '../blocks/registry.js';
 import { stageSize, STAGE_MAX } from '../engine/engine.js';
 import { hasBody } from '../engine/bodies.js';
+import { isImageBg } from '../engine/backgrounds.js';
+
+/**
+ * Achica una imagen del dispositivo al tamaño del escenario (recortada al medio, 4:3)
+ * y la devuelve como JPEG liviano, para que el proyecto se pueda guardar y compartir.
+ */
+async function imageToBackground(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    const cv = document.createElement('canvas');
+    cv.width = 960; cv.height = 720;
+    const c = cv.getContext('2d');
+    const k = Math.max(cv.width / img.width, cv.height / img.height);
+    const w = img.width * k, h = img.height * k;
+    c.drawImage(img, (cv.width - w) / 2, (cv.height - h) / 2, w, h);
+    let q = 0.78, out = cv.toDataURL('image/jpeg', q);
+    while (out.length > 220_000 && q > 0.4) { q -= 0.1; out = cv.toDataURL('image/jpeg', q); }
+    return out;
+  } finally { URL.revokeObjectURL(url); }
+}
 
 function NumField({ label, value, onChange, step = 1 }) {
   return (
@@ -76,6 +97,7 @@ function LevelsRow({ level, levels, onLevel, onAdd, onDelete }) {
 
 export default function SpritePanel({ project, level = 0, levels = 1, onLevel, onAddLevel, onDeleteLevel, selectedId, onSelect, onAdd, onUpdate, onDelete, onDuplicate, onBackground, onStageSize, onKit }) {
   const [picker, setPicker] = useState(null); // 'add' | 'costume'
+  const [busyBg, setBusyBg] = useState(false);
   const sel = project.sprites.find((s) => s.id === selectedId);
 
   return (
@@ -144,6 +166,18 @@ export default function SpritePanel({ project, level = 0, levels = 1, onLevel, o
           {BACKGROUNDS.map(([label, id]) => (
             <button key={id} className={`bg-chip ${project.background === id ? 'is-sel' : ''}`} onClick={() => onBackground(id)}>{label}</button>
           ))}
+          <label className={`bg-chip bg-upload ${isImageBg(project.background) ? 'is-sel' : ''}`} title="Usar una foto o dibujo de tu dispositivo como fondo">
+            {busyBg ? '⏳ Cargando…' : isImageBg(project.background) ? '🖼️ Mi imagen (cambiar)' : '📷 Mi imagen…'}
+            <input type="file" accept="image/*" hidden onChange={async (e) => {
+              const f = e.target.files?.[0];
+              e.target.value = '';
+              if (!f) return;
+              setBusyBg(true);
+              try { onBackground(await imageToBackground(f)); }
+              catch { window.alert('No se pudo usar esa imagen. Probá con otra (JPG o PNG).'); }
+              finally { setBusyBg(false); }
+            }} />
+          </label>
         </div>
       </div>
 

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { EMOJI_GROUPS } from '../project.js';
 import Modal from './Modal.jsx';
+import CostumeIcon from './CostumeIcon.jsx';
 
 export default function EmojiPicker({ title, onPick, onClose }) {
   const groups = Object.keys(EMOJI_GROUPS);
@@ -15,7 +16,7 @@ export default function EmojiPicker({ title, onPick, onClose }) {
       </div>
       <div className="emoji-grid">
         {EMOJI_GROUPS[tab].map((e) => (
-          <button key={e} className="emoji-btn" onClick={() => onPick(e, tab)}>{e}</button>
+          <button key={e} className="emoji-btn" onClick={() => onPick(e, tab)}><CostumeIcon c={e} size={38} /></button>
         ))}
       </div>
       <form className="emoji-custom" onSubmit={(ev) => { ev.preventDefault(); if (custom.trim()) onPick(custom.trim().slice(0, 8), 'Otro'); }}>

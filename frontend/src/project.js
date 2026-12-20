@@ -1,7 +1,10 @@
 // Modelo del proyecto, guardado local y cliente de la API.
+import { ART_KEYS } from './engine/art.js';
+
 export const uid = () => Math.random().toString(36).slice(2, 10);
 
 export const EMOJI_GROUPS = {
+  Dibujos: ART_KEYS,
   Animales: '🐱 🐶 🐭 🐹 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🐔 🐧 🐦 🐤 🦆 🦉 🦄 🐝 🦋 🐌 🐞 🐢 🐍 🦖 🦕 🐙 🦑 🦀 🐠 🐟 🐬 🐳 🦈 🐊 🐘 🦒 🦓 🐒 🦔 🐾'.split(' '),
   Personas: '😀 😎 🤩 😜 🤖 👽 👻 💀 🤡 🥷 🧙 🧚 🧛 🧜 🦸 🦹 👸 🤴 👷 👩‍🚀 🧑‍🚒 🧑‍🍳 🏃 💃 🕺 🤸 🙋'.split(' '),
   Comida: '🍎 🍌 🍉 🍇 🍓 🍒 🍑 🍍 🥕 🌽 🍕 🍔 🌭 🍟 🍩 🍪 🎂 🍦 🍭 🍬 🧁 🥚 🧀'.split(' '),

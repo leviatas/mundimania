@@ -3,6 +3,7 @@ import { getBackground, W, H, EMOJI_FONT } from './backgrounds.js';
 import { bodyProfile, bodyExtents, drawBody } from './bodies.js';
 import { playSound, playNote, speak, setVolume, audioUnlock, stopSpeech } from './audio.js';
 import { createEasy } from './easy.js';
+import { artOf, drawArt } from './art.js';
 
 const STOP = Object.freeze({ __stop: true });
 const MAX_CLONES = 300;
@@ -61,6 +62,8 @@ class Sprite {
     this.running = new Set();
     this.hitState = new Map();
     this.home = { x: this._x, y: this._y }; // donde empezó (para "volver a donde empecé")
+    this.seed = Math.random() * 10; // para que las piezas animadas no se muevan todas iguales
+    this.hpMax = 0; this.hp = 0;
   }
 
   get x() { return this._x; }
@@ -75,9 +78,13 @@ class Sprite {
 
   get half() { return (BASE_FONT * this.size) / 100 * 0.42; }
   /** Cuerpo dibujado (si el disfraz es solo una cabeza) o null. */
-  get profile() { return bodyProfile(this.costumes[this.costume], this.body); }
+  get profile() { const k = this.costumes[this.costume]; return artOf(k) ? null : bodyProfile(k, this.body); }
+  /** Pieza dibujada ("#piso", "#moneda"…) o null si el disfraz es un emoji. */
+  get art() { return artOf(this.costumes[this.costume]); }
   /** Media anchura y media altura de la figura (con cuerpo, si tiene). */
   get ext() {
+    const a = this.art;
+    if (a) { const fs = (BASE_FONT * this.size) / 100; return { hw: (a.w * fs) / 2, hh: (a.h * fs) / 2 }; }
     const p = this.profile;
     if (!p) { const h = this.half; return { hw: h, hh: h }; }
     const fs = (BASE_FONT * this.size) / 100, e = bodyExtents(p);
@@ -247,6 +254,7 @@ export class Engine {
     this.vars = {};
     this.pointer = { x: 0, y: 0, down: false };
     this.keys = new Set();
+    this.keyTaps = {};
     this.particles = [];
     this.pen = document.createElement('canvas');
     this.penCtx = this.pen.getContext('2d');
@@ -454,6 +462,7 @@ export class Engine {
     if (down) {
       if (this.keys.has(key)) return;
       this.keys.add(key);
+      this.keyTaps[key] = (this.keyTaps[key] || 0) + 1; // para no perder toques más rápidos que un cuadro
       if (this.running) { this.fire('key:' + key); this.fire('key:any'); }
     } else this.keys.delete(key);
   }
@@ -795,17 +804,53 @@ export class Engine {
     if (s.effects.color) f.push(`hue-rotate(${(s.effects.color * 3.6) % 360}deg)`);
     if (s.effects.brightness) f.push(`brightness(${clamp(100 + s.effects.brightness, 0, 300)}%)`);
     if (f.length) c.filter = f.join(' ');
+    if (s.art) {
+      drawArt(c, s.costumes[s.costume], fs, performance.now() / 1000 + (s.seed || 0));
+      c.restore();
+      return;
+    }
     if (prof) {
       c.scale(0.92, 0.92);
       drawBody(c, prof, fs, s.costumes[s.costume], s.anim);
       c.restore();
       return;
     }
+    // sombrita suave para que el emoji no parezca pegado al fondo
+    if (!onPen && this.sprites.length < 120) {
+      c.shadowColor = 'rgba(20,20,60,.28)'; c.shadowBlur = fs * 0.12; c.shadowOffsetY = fs * 0.05;
+    }
     c.font = `${fs}px ${EMOJI_FONT}`;
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     c.fillStyle = '#222';
     c.fillText(s.costumes[s.costume] ?? '❓', 0, fs * 0.06);
+    c.restore();
+  }
+
+  /** Barra de energía arriba de los luchadores (y de los que aguantan varios golpes). */
+  drawHpBar(c, s) {
+    const { hw, hh } = s.ext;
+    const w = Math.max(44, Math.min(90, hw * 2)), h = 9;
+    const x = W / 2 + s.x - w / 2, y = H / 2 - s.y - hh - 16;
+    const k = clamp(s.hp / s.hpMax, 0, 1);
+    c.save();
+    c.fillStyle = 'rgba(20,20,40,.55)';
+    c.beginPath(); c.roundRect(x - 2, y - 2, w + 4, h + 4, 7); c.fill();
+    if (k > 0) {
+      const g = c.createLinearGradient(0, y, 0, y + h);
+      const [a, b] = k > 0.5 ? ['#7dff8a', '#22b84a'] : k > 0.25 ? ['#ffe066', '#f2a100'] : ['#ff8a8a', '#e0253a'];
+      g.addColorStop(0, a); g.addColorStop(1, b);
+      c.fillStyle = g;
+      c.beginPath(); c.roundRect(x, y, w * k, h, 5); c.fill();
+      c.fillStyle = 'rgba(255,255,255,.45)';
+      c.beginPath(); c.roundRect(x + 2, y + 1, Math.max(0, w * k - 4), 3, 2); c.fill();
+    }
+    if (s.isFighter) {
+      c.font = 'bold 11px Nunito, system-ui, sans-serif';
+      c.textAlign = 'center'; c.textBaseline = 'bottom';
+      c.lineWidth = 3; c.strokeStyle = 'rgba(20,20,40,.7)'; c.strokeText(s.name, x + w / 2, y - 3);
+      c.fillStyle = '#fff'; c.fillText(s.name, x + w / 2, y - 3);
+    }
     c.restore();
   }
 
@@ -876,6 +921,7 @@ export class Engine {
     c.translate(-this.cam.x + sx, this.cam.y + sy);
     { const b = this.baseWorld; c.drawImage(this.pen, W / 2 + b.minX, H / 2 - b.maxY, b.maxX - b.minX, b.maxY - b.minY); }
     for (const s of this.sprites) if (s.visible) this.drawSprite(c, s);
+    for (const s of this.sprites) if (s.visible && s.hpMax) this.drawHpBar(c, s);
 
     // selección en modo edición
     if (!this.running && !this.halted && this.selectedId) {

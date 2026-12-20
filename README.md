@@ -16,6 +16,13 @@ superpoderes, pensada para usarse cómodamente en **tablet y celular**.
   - 👾 **Se mueve solo**: ir y venir, rebotar, caer del cielo, cruzar la pantalla, pasear, perseguir, aparecer copias, animaciones, ser un piso.
   - 💥 **Choques**: "cuando choco con X → +1 punto / pierdo una vida / exploto / vuelvo al inicio / se gana / se pierde" y "cuando me tocan → …".
   - 🏆 **Reglas**: ganar con N puntos, vidas, cuenta regresiva, fondo, mensaje al empezar.
+  - El modo Fácil está ordenado **por tipo de juego**: 🦘 Plataformas, 🥊 Pelea, 🚀 Naves, 🧺 Atrapar, 🏃 Esquivar,
+    🧩 Laberinto y 🧠 Didácticos. Cada tipo trae tarjetas ya configuradas, un **juego medio armado** para empezar
+    y **piezas prehechas** (🧰) que se agregan con un toque: pisos, lava, pinchos, trampolines, enemigos, monedas,
+    luchadores con barra de energía, cofres que hacen preguntas de matemática o de palabras, etc.
+  - **Piezas dibujadas con Canvas** (disfraces que empiezan con `#`, en la pestaña "Dibujos"): pisos de pasto,
+    piedra y madera, nubes, ladrillos, paredes de laberinto, cajas, lava y agua animadas, pinchos, trampolín,
+    monedas que giran, gemas, corazones, bandera de meta, cofre, portal, diana, bomba y árbol.
   Trae 5 juegos de ejemplo armados solo con súper bloques. En modo Pro los súper bloques siguen disponibles en la última categoría
   y los dos tipos de bloques se pueden mezclar.
 - **Eventos potentes**: al chocar con otro objeto, al tocar un objeto, al tocar el escenario, mensajes, clones.

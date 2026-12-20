@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Blockly, registerBlocks, buildToolbox, theme } from '../blocks/setup.js';
 import { BLOCKS as PRO_BLOCKS, EASY_BLOCKS } from '../blocks/defs.js';
+import { GENRES } from '../kits/genres.js';
 
 const BLOCKS = [...PRO_BLOCKS, ...EASY_BLOCKS];
 
@@ -49,15 +50,15 @@ const isCompact = () => window.innerWidth < 600 || window.innerHeight < 520;
  * Editor de bloques. Carga los bloques del objeto seleccionado y avisa cada cambio.
  * apiRef expone: flush() (guarda ya), undo(), redo(), cleanUp().
  */
-export default function BlocklyEditor({ sprite, loadKey, variables, onChange, onVariables, apiRef, mode = 'pro' }) {
+export default function BlocklyEditor({ sprite, loadKey, variables, onChange, onVariables, apiRef, mode = 'pro', onKit }) {
   const divRef = useRef(null);
   const wsRef = useRef(null);
   const loadedIdRef = useRef(null);
   const timerRef = useRef(null);
   const modeRef = useRef(mode);
   modeRef.current = mode;
-  const cbRef = useRef({ onChange, onVariables });
-  cbRef.current = { onChange, onVariables };
+  const cbRef = useRef({ onChange, onVariables, onKit });
+  cbRef.current = { onChange, onVariables, onKit };
 
   const save = () => {
     clearTimeout(timerRef.current);
@@ -85,6 +86,12 @@ export default function BlocklyEditor({ sprite, loadKey, variables, onChange, on
       grid: { spacing: 40, length: 3, colour: '#dfe4f6', snap: false },
     });
     wsRef.current = ws;
+    // botones del modo Fácil: "empezar un juego ya armado" y "agregar piezas"
+    for (const g of GENRES) {
+      for (const what of ['start', 'pieces']) {
+        ws.registerButtonCallback(`kit:${g.id}:${what}`, () => cbRef.current.onKit?.(g.id, what));
+      }
+    }
     if (import.meta.env.DEV) { window.__ws = ws; window.__blocklySer = Blockly.serialization; } // para pruebas automáticas
     ws.addChangeListener(Blockly.Events.disableOrphans);
     ws.addChangeListener((e) => {

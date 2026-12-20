@@ -8,6 +8,8 @@ import { artOf, drawArt } from './art.js';
 const STOP = Object.freeze({ __stop: true });
 const MAX_CLONES = 300;
 const BASE_FONT = 56;
+// emojis que ya vienen dibujados mirando a la izquierda: hay que espejarlos al revés que al resto
+const LEFT_FACING = new Set(['🦔', '🐢', '🐊', '🐘', '🐌']);
 const RAINBOW = ['#ff4d4d', '#ff9f1a', '#ffd93d', '#2ecc71', '#3d8bff', '#9b59ff'];
 
 const fmt = (v) => {
@@ -882,11 +884,51 @@ export class Engine {
           s.vy = 0;
         }
       }
+      if (nx !== s.x && !s.pushable) nx = this.pushBoxes(s, nx, ny, hw, hh, solids);
       if (s.onGround) s.vx *= 1 - s.friction;
       if (Math.abs(s.vx) < 0.05) s.vx = 0;
       s.setPos(nx, ny);
     }
     for (const p of solids) p._lastPhys = { x: p.x, y: p.y, run: this.runId };
+  }
+
+  /** ¿Se puede correr la caja a x sin meterse en otro piso, pared o caja, ni salirse del mundo? */
+  boxFits(p, x, solids) {
+    const { hw, hh } = p.ext, w = this.world, m = 3;
+    if (x - hw < w.minX || x + hw > w.maxX) return false;
+    const at = (cx) => ({ l: cx - hw + m, r: cx + hw - m, b: p.y - hh + m, t: p.y + hh - m });
+    const hit = (a, b) => a.l < b.r && a.r > b.l && a.b < b.t && a.t > b.b;
+    const now = at(p.x), next = at(x);
+    // lo que ya estaba tocando (por ejemplo el piso donde está apoyada) no la frena
+    return !solids.some((o) => o !== p && hit(next, o.bbox()) && !hit(now, o.bbox()));
+  }
+
+  /**
+   * Un personaje con física que camina contra una caja empujable la corre
+   * (y la caja pasa a tener gravedad, así se cae si se queda sin piso).
+   * Si la caja no puede moverse, el personaje se frena contra ella.
+   */
+  pushBoxes(s, nx, ny, hw, hh, solids) {
+    const dir = Math.sign(nx - s.x), side = hw * 0.7;
+    for (const p of solids) {
+      if (!p.pushable || p === s) continue;
+      const pb = p.bbox();
+      // solo de costado: no cuenta si está parado arriba o la toca con la cabeza
+      if (ny - hh >= pb.t - 4 || ny + hh <= pb.b + 4) continue;
+      // tiene que estar entrando por el lado hacia donde camina
+      if (dir > 0 ? !(s.x < p.x && nx + side > pb.l) : !(s.x > p.x && nx - side < pb.r)) continue;
+      const need = dir > 0 ? nx + side - pb.l : nx - side - pb.r;
+      // empujar cuesta: la caja avanza un poco más lento que el que camina
+      const d = need * 0.6;
+      if (Math.abs(d) > 0.01 && this.boxFits(p, p.x + d, solids)) {
+        p.setPos(p.x + d, p.y);
+        if (!p.physics) { p.enablePhysics(1); p.friction = 1; }
+      }
+      const edge = dir > 0 ? p.bbox().l - side : p.bbox().r + side;
+      nx = dir > 0 ? Math.min(nx, edge) : Math.max(nx, edge);
+      if (Math.sign(s.vx) === dir) s.vx = 0;
+    }
+    return nx;
   }
 
   dropLostShots() {
@@ -928,7 +970,7 @@ export class Engine {
     c.translate(W / 2 + s.x, H / 2 - s.y);
     const prof = s.profile;
     if (s.rotation === 'all') c.rotate(((s.dir - 90) * Math.PI) / 180);
-    else if (s.rotation === 'lr' && s.anim.facing < 0) c.scale(-1, 1);
+    else if (s.rotation === 'lr' && (s.anim.facing < 0) !== LEFT_FACING.has(s.costumes[s.costume])) c.scale(-1, 1);
     c.globalAlpha = 1 - clamp(s.effects.ghost, 0, 100) / 100;
     const f = [];
     if (s.effects.color) f.push(`hue-rotate(${(s.effects.color * 3.6) % 360}deg)`);

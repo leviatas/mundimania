@@ -53,10 +53,36 @@ export function createEasy(E, STOP) {
     const box = { l: a.l + m, r: a.r - m, b: a.b + m, t: a.t - m };
     return E.sprites.some((o) => o !== s && o.wall && o.visible && !o.deleted && overlap(box, o.bbox()));
   };
+  /** Las cajas empujables que está pisando (de costado) el objeto. */
+  const boxesHit = (s) => {
+    const a = s.bbox(), m = 3;
+    const box = { l: a.l + m, r: a.r - m, b: a.b + m, t: a.t - m };
+    return E.sprites.filter((o) => o !== s && o.pushable && o.visible && !o.deleted && overlap(box, o.bbox()));
+  };
+  /** ¿La caja puede ocupar ese lugar? (sin paredes, otras cajas ni salirse del mundo) */
+  const blockers = (o) => {
+    const a = o.bbox(), m = 3;
+    const box = { l: a.l + m, r: a.r - m, b: a.b + m, t: a.t - m };
+    return E.sprites.filter((p) => p !== o && (p.wall || p.pushable) && p.visible && !p.deleted && overlap(box, p.bbox()));
+  };
+  /** Corre en un eje lo que lo frene: paredes y cajas (las empujables se empujan si hay lugar). */
+  const move1 = (s, ax, d) => {
+    s[ax] += d;
+    let ok = !inWall(s);
+    if (ok) for (const o of boxesHit(s)) {
+      const before = blockers(o);
+      o[ax] += d;
+      const a = o.bbox(), w = E.world;
+      const out = a.l < w.minX || a.r > w.maxX || a.b < w.minY || a.t > w.maxY;
+      // lo que la caja ya tocaba antes de moverse no la frena
+      if (out || blockers(o).some((p) => !before.includes(p))) { o[ax] -= d; ok = false; }
+    }
+    if (!ok) s[ax] -= d;
+  };
   /** Mueve de a un eje, sin atravesar paredes. */
   const step = (s, dx, dy) => {
-    if (dx) { s.x += dx; if (inWall(s)) s.x -= dx; }
-    if (dy) { s.y += dy; if (inWall(s)) s.y -= dy; }
+    if (dx) move1(s, 'x', dx);
+    if (dy) move1(s, 'y', dy);
   };
 
   /** Un golpe (de un luchador o de un disparo) a un objeto con energía. */
@@ -220,10 +246,12 @@ export function createEasy(E, STOP) {
       }
     },
 
-    async platformer(s, speed, jump) {
+    async platformer(s, speed, jump, grav) {
       const v = num(speed, 6, 0, 30), j = num(jump, 16, 0, 40);
+      // gravedad 1 (flota, cae despacio) … 5 (normal) … 10 (cae muy rápido)
+      const g = num(grav, 5, 1, 10) / 5;
       api().setControls('pad');
-      s.enablePhysics(1);
+      s.enablePhysics(g);
       s.friction = 0.3;
       for (;;) {
         const dx = (key('right') ? 1 : 0) - (key('left') ? 1 : 0);
@@ -347,7 +375,10 @@ export function createEasy(E, STOP) {
       }
     },
 
-    platform(s) { s.solid = true; },
+    platform(s, move) {
+      s.solid = true;
+      if (move === 'push') { s.pushable = true; s.rotation = 'none'; }
+    },
     wall(s) { s.wall = true; s.solid = true; },
     health(s, n) { s.hpMax = s.hp = num(n, 3, 1, 99); },
 

@@ -14,7 +14,7 @@ export const GENRES = [
     id: 'plataformas', icon: '🦘', name: 'Plataformas', colour: '#FF7A45',
     desc: 'Saltá de piso en piso, juntá monedas, esquivá la lava y llegá a la bandera.',
     cards: [
-      card('ez_platformer', { V: 5, J: 17 }), card('ez_camera'),
+      card('ez_platformer', { V: 5, J: 17, G: 5 }), card('ez_camera'),
       card('ez_platform'), card('ez_move', { MODE: 'patrol', V: 1 }), card('ez_move', { MODE: 'updown', V: 1 }),
       card('ez_touch', { ACTION: 'coin' }), card('ez_touch', { ACTION: 'hurt_other' }), card('ez_touch', { ACTION: 'reset_other' }),
       card('ez_touch', { ACTION: 'bounce_other' }), card('ez_touch', { ACTION: 'win' }), card('ez_touch', { ACTION: 'next' }),
@@ -22,7 +22,7 @@ export const GENRES = [
     ],
     pieces: [
       { id: 'heroe', costume: '🦊', name: 'Héroe', desc: 'Camina y salta con las flechas', role: 'player', x: -190, y: -110,
-        cards: [card('ez_platformer', { V: 5, J: 17 }), card('ez_lives', { N: 3 })] },
+        cards: [card('ez_platformer', { V: 5, J: 17, G: 5 }), card('ez_lives', { N: 3 })] },
       { id: 'suelo', costume: '#suelo', name: 'Suelo', desc: 'Un piso largo de pasto', x: 0, y: -152, size: 100, rotation: 'none',
         cards: [card('ez_platform')] },
       { id: 'piso', costume: '#piso', name: 'Piso', desc: 'Una plataforma para saltar', rotation: 'none', cards: [card('ez_platform')] },
@@ -53,7 +53,7 @@ export const GENRES = [
     starter: {
       title: 'Mi juego de plataformas', background: 'cielo',
       sprites: [
-        ['heroe', { cards: [card('ez_say', { TEXT: '¡Llegá a la bandera! 🏁' }), card('ez_platformer', { V: 5, J: 17 }), card('ez_lives', { N: 3 })] }],
+        ['heroe', { cards: [card('ez_say', { TEXT: '¡Llegá a la bandera! 🏁' }), card('ez_platformer', { V: 5, J: 17, G: 5 }), card('ez_lives', { N: 3 })] }],
         ['suelo', { x: 0, y: -152 }],
         ['piso', { x: -30, y: -50 }],
         ['piso', { x: 150, y: 30 }],

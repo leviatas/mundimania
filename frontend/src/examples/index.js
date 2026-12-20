@@ -266,7 +266,7 @@ const saltarinFacil = easy({
   sprites: [
     sprite('rana', 'Rana', '🐸', -200, -150, {}, cards([
       b('ez_say', { TEXT: '¡Juntá las 3 estrellas!' }),
-      b('ez_platformer', { V: 5, J: 17 }),
+      b('ez_platformer', { V: 5, J: 17, G: 5 }),
       b('ez_touch', { TARGET: 'cangrejo', ACTION: 'hurt' }),
       b('ez_lives', { N: 3 }),
       b('ez_goal', { N: 3 }),

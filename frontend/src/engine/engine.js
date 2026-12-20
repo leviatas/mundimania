@@ -259,6 +259,7 @@ export class Engine {
     this.pen = document.createElement('canvas');
     this.penCtx = this.pen.getContext('2d');
     this.editCam = { x: 0, y: 0 };
+    this.editZoom = 1; // acercar/alejar la vista mientras se arma (pellizco o ctrl+rueda)
     this.selectedId = null;
     this.editable = true;
     this.tiltXY = { x: 0, y: 0 };
@@ -296,6 +297,29 @@ export class Engine {
     const b = this.baseWorld;
     return b.maxX - b.minX > W || b.maxY - b.minY > H;
   }
+
+  /** El zoom solo se usa mientras se arma: al jugar la vista siempre es la normal. */
+  get editing() { return !this.running && !this.halted; }
+  get zoom() { return this.editing ? this.editZoom : 1; }
+  get zoomRange() {
+    const b = this.baseWorld;
+    return { min: Math.min(1, W / (b.maxX - b.minX), H / (b.maxY - b.minY)), max: 3 };
+  }
+  /** Se puede recorrer la vista si el escenario es grande o si está acercada. */
+  get canPan() { return this.bigWorld || this.editZoom > 1.001; }
+
+  /** Cambia el zoom dejando quieto el punto del escenario que está debajo de (fx, fy), en fracciones del lienzo. */
+  zoomAt(z, fx = 0.5, fy = 0.5) {
+    const { min, max } = this.zoomRange;
+    const old = this.editZoom;
+    z = clamp(z, min, max);
+    if (Math.abs(z - 1) < 0.04) z = 1; // se engancha en el tamaño normal
+    const wx = this.editCam.x + fx * W / old, wy = this.editCam.y - fy * H / old;
+    this.editZoom = z;
+    this.panTo(wx - fx * W / z, wy + fy * H / z);
+    this.cb.onZoom?.(z);
+  }
+  resetZoom() { this.zoomAt(1); }
 
   /** Transforma el contexto del lápiz para dibujar con las mismas cuentas que el escenario. */
   penTransform(c) {
@@ -365,6 +389,7 @@ export class Engine {
     this.running = false;
     this.halted = true;
     this.cb.onRunChange?.(false);
+    this.cb.onZoom?.(1); // la vista quedó como en el juego
   }
 
   /** Botón ■: detiene y vuelve al diseño original. */
@@ -376,6 +401,7 @@ export class Engine {
     this.buildFromDesign();
     this.cb.onRunChange?.(false);
     this.cb.onControls?.('none');
+    this.cb.onZoom?.(this.editZoom);
   }
 
   fire(event, filter = () => true, only = null) {
@@ -481,10 +507,10 @@ export class Engine {
   }
 
   toStage(ev) {
-    const r = this.canvas.getBoundingClientRect();
+    const r = this.canvas.getBoundingClientRect(), z = this.zoom;
     return {
-      x: ((ev.clientX - r.left) / r.width) * W - W / 2 + this.cam.x,
-      y: H / 2 - ((ev.clientY - r.top) / r.height) * H + this.cam.y,
+      x: ((ev.clientX - r.left) / r.width) * W / z - W / 2 + this.cam.x,
+      y: H / 2 - ((ev.clientY - r.top) / r.height) * H / z + this.cam.y,
     };
   }
 
@@ -501,43 +527,90 @@ export class Engine {
   _bindPointer() {
     const c = this.canvas;
     c.style.touchAction = 'none';
-    let drag = null, pan = null;
+    let drag = null, pan = null, pinch = null;
+    const touches = new Map(); // dedos apoyados: pointerId -> {x, y} en pantalla
+    const frac = (x, y) => { const r = c.getBoundingClientRect(); return { fx: (x - r.left) / r.width, fy: (y - r.top) / r.height }; };
+    const startPan = (x, y) => { pan = { cx: x, cy: y, x: this.editCam.x, y: this.editCam.y }; };
+    const startPinch = () => {
+      const [a, b] = [...touches.values()];
+      const m = frac((a.x + b.x) / 2, (a.y + b.y) / 2);
+      pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, z: this.editZoom, fx: m.fx, fy: m.fy };
+    };
     this._onDown = (ev) => {
       audioUnlock();
+      touches.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
       const p = this.toStage(ev);
       Object.assign(this.pointer, p, { down: true });
-      const s = this.spriteAt(p);
       if (this.running) {
+        const s = this.spriteAt(p);
         if (s) this.fire('tap', () => true, s);
         else this.fire('stagetap');
-      } else if (s && this.editable && !this.halted) {
-        drag = { s, dx: s.x - p.x, dy: s.y - p.y, x0: s.x };
-        c.setPointerCapture?.(ev.pointerId);
-        this.cb.onSelect?.(s.templateId);
-      } else if (!this.halted && this.bigWorld) {
-        // arrastrar el fondo recorre el escenario grande
-        pan = { cx: ev.clientX, cy: ev.clientY, x: this.editCam.x, y: this.editCam.y };
-        c.setPointerCapture?.(ev.pointerId);
+        return;
       }
+      if (this.halted) return;
+      c.setPointerCapture?.(ev.pointerId);
+      if (touches.size === 2) {
+        // segundo dedo: pellizco para acercar o alejar (si estaba arrastrando un objeto, vuelve a su lugar)
+        if (drag) { drag.s.setPos(drag.x0, drag.y0); drag = null; }
+        pan = null;
+        startPinch();
+        return;
+      }
+      if (touches.size > 2) return;
+      const s = this.spriteAt(p);
+      if (s && this.editable) {
+        drag = { s, dx: s.x - p.x, dy: s.y - p.y, x0: s.x, y0: s.y };
+        this.cb.onSelect?.(s.templateId);
+      } else if (this.canPan) startPan(ev.clientX, ev.clientY); // arrastrar el fondo recorre el escenario
     };
     this._onMove = (ev) => {
+      if (touches.has(ev.pointerId)) touches.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
       const p = this.toStage(ev);
       this.pointer.x = p.x; this.pointer.y = p.y;
-      if (drag) {
+      if (pinch && touches.size >= 2) {
+        const [a, b] = [...touches.values()];
+        const m = frac((a.x + b.x) / 2, (a.y + b.y) / 2);
+        const d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+        // el punto que estaba entre los dedos sigue entre los dedos (también sirve para correr la vista con dos dedos)
+        this.zoomAt(pinch.z * d / pinch.d, pinch.fx, pinch.fy);
+        const z = this.editZoom;
+        this.panTo(this.editCam.x - (m.fx - pinch.fx) * W / z, this.editCam.y + (m.fy - pinch.fy) * H / z);
+        pinch.fx = m.fx; pinch.fy = m.fy;
+      } else if (drag) {
         const w = this.baseWorld;
         drag.s.setPos(Math.round(clamp(p.x + drag.dx, w.minX, w.maxX)), Math.round(clamp(p.y + drag.dy, w.minY, w.maxY)));
       } else if (pan) {
-        const k = W / c.getBoundingClientRect().width;
+        const k = W / (c.getBoundingClientRect().width * this.editZoom);
         this.panTo(pan.x - (ev.clientX - pan.cx) * k, pan.y + (ev.clientY - pan.cy) * k);
       }
     };
     this._onWheel = (ev) => {
-      if (this.running || this.halted || !this.bigWorld) return;
+      if (this.running || this.halted) return;
+      if (ev.ctrlKey || ev.metaKey) {
+        // ctrl+rueda (y el pellizco del touchpad) acerca o aleja donde está el mouse
+        ev.preventDefault();
+        const { fx, fy } = frac(ev.clientX, ev.clientY);
+        this.zoomAt(this.editZoom * Math.exp(-ev.deltaY * 0.01), fx, fy);
+        return;
+      }
+      if (!this.canPan) return;
       ev.preventDefault();
       const dx = ev.shiftKey ? ev.deltaY : ev.deltaX, dy = ev.shiftKey ? 0 : ev.deltaY;
-      this.panTo(this.editCam.x + dx * 0.6, this.editCam.y - dy * 0.6);
+      const k = 0.6 / this.editZoom;
+      this.panTo(this.editCam.x + dx * k, this.editCam.y - dy * k);
     };
-    this._onUp = () => {
+    this._onUp = (ev) => {
+      if (!touches.delete(ev.pointerId)) return;
+      if (pinch) {
+        if (touches.size < 2) {
+          pinch = null;
+          // queda un dedo: sigue recorriendo con ese
+          const rest = [...touches.values()][0];
+          if (rest && this.canPan) startPan(rest.x, rest.y);
+        } else startPinch();
+        return;
+      }
+      if (touches.size) return;
       this.pointer.down = false;
       pan = null;
       if (drag) {
@@ -692,6 +765,8 @@ export class Engine {
       this.cam.x += (tx - this.cam.x) * 0.15;
       this.cam.y += (ty - this.cam.y) * 0.15;
     } else if (!this.running && !this.halted) {
+      const { min, max } = this.zoomRange;
+      if (this.editZoom < min || this.editZoom > max) this.editZoom = clamp(this.editZoom, min, max);
       this.panTo(this.editCam.x, this.editCam.y);
       this.cam.x = this.editCam.x; this.cam.y = this.editCam.y;
     }
@@ -699,9 +774,11 @@ export class Engine {
 
   /** Mueve la vista del modo edición sin salirse del escenario. */
   panTo(x, y) {
-    const w = this.baseWorld;
-    this.editCam.x = Math.round(clamp(x, 0, w.maxX - w.minX - W));
-    this.editCam.y = Math.round(clamp(y, 0, w.maxY - w.minY - H));
+    // editCam: esquina de arriba a la izquierda de la vista, contada desde la pantalla inicial
+    const b = this.baseWorld, z = this.editZoom;
+    const fit = (v, lo, hi) => (hi >= lo ? clamp(v, lo, hi) : (lo + hi) / 2); // si sobra lugar, queda centrado
+    this.editCam.x = fit(x, b.minX + W / 2, b.maxX + W / 2 - W / z);
+    this.editCam.y = fit(y, b.minY - H / 2 + H / z, b.maxY - H / 2);
   }
 
   stepPhysics() {
@@ -918,6 +995,20 @@ export class Engine {
       sx = (Math.random() - 0.5) * this.shakeMag; sy = (Math.random() - 0.5) * this.shakeMag;
       this.shakeMag *= 0.88;
     } else this.shakeMag = 0;
+    const z = this.zoom;
+    if (z !== 1) {
+      c.scale(z, z);
+      if (z < 1) { // alejada: se ve todo el escenario y un borde suave alrededor
+        const b = this.baseWorld;
+        c.fillStyle = 'rgba(30,30,70,0.35)';
+        c.fillRect(0, 0, W / z, H / z);
+        c.save();
+        c.translate(-this.cam.x, this.cam.y);
+        const bx = W / 2 + b.minX, by = H / 2 - b.maxY, bw = b.maxX - b.minX, bh = b.maxY - b.minY;
+        for (let x = bx; x < bx + bw; x += W) for (let y = by; y < by + bh; y += H) c.drawImage(bg, x, y, W, H);
+        c.restore();
+      }
+    }
     c.translate(-this.cam.x + sx, this.cam.y + sy);
     { const b = this.baseWorld; c.drawImage(this.pen, W / 2 + b.minX, H / 2 - b.maxY, b.maxX - b.minX, b.maxY - b.minY); }
     for (const s of this.sprites) if (s.visible) this.drawSprite(c, s);
@@ -959,7 +1050,7 @@ export class Engine {
 
     // HUD
     this.drawHud(c);
-    if (!this.running && !this.halted && this.bigWorld) this.drawMiniMap(c);
+    if (!this.running && !this.halted && (this.bigWorld || this.editZoom !== 1)) this.drawMiniMap(c);
 
     if (this.flashColor && performance.now() < this.flashUntil) {
       c.globalAlpha = (this.flashUntil - performance.now()) / 250 * 0.6;
@@ -1001,7 +1092,8 @@ export class Engine {
       c.beginPath(); c.arc(mx + (s.x - b.minX) * k, my + (b.maxY - s.y) * k, 2, 0, Math.PI * 2); c.fill();
     }
     c.strokeStyle = '#fff'; c.lineWidth = 1.5;
-    c.strokeRect(mx + this.cam.x * k, my + (wh - H - this.cam.y) * k, W * k, H * k);
+    const z = this.zoom;
+    c.strokeRect(mx + (this.cam.x - W / 2 - b.minX) * k, my + (b.maxY - H / 2 - this.cam.y) * k, (W / z) * k, (H / z) * k);
     c.restore();
   }
 

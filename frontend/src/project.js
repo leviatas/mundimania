@@ -108,3 +108,45 @@ export const fetchGallery = (sort = 'new') => api(`/gallery?limit=48&sort=${sort
 export const likeRemote = (id) => api(`/projects/${encodeURIComponent(id)}/like`, { method: 'POST' });
 export const countPlay = (id) => api(`/projects/${encodeURIComponent(id)}/play`, { method: 'POST' }).catch(() => {});
 export const isOwned = (id) => !!getOwned()[id];
+
+// ---------- niveles ----------
+// El nivel 1 vive arriba de todo en el proyecto (sprites, background, stage), igual que siempre,
+// así los proyectos viejos siguen andando. Los niveles 2, 3… están en project.levels.
+
+export const MAX_LEVELS = 10;
+export const levelCount = (p) => 1 + (p?.levels?.length || 0);
+
+/** Lista de niveles: [{ id, sprites, background, stage }, ...]. */
+export function toLevels(p) {
+  return [{ id: 'main', sprites: p.sprites, background: p.background, stage: p.stage }, ...(p.levels || [])];
+}
+/** Vuelve a armar el proyecto a partir de la lista de niveles. */
+export function fromLevels(p, list) {
+  const [first, ...rest] = list;
+  const out = { ...p, sprites: first.sprites, background: first.background, stage: first.stage };
+  if (rest.length) out.levels = rest; else delete out.levels;
+  return out;
+}
+
+/** El proyecto visto desde un nivel: sprites, fondo y tamaño son los de ese nivel. */
+export function levelView(p, i) {
+  const l = i > 0 && p.levels?.[i - 1];
+  return l ? { ...p, sprites: l.sprites, background: l.background, stage: l.stage } : p;
+}
+/** Guarda en el nivel i lo que cambió en su vista (objetos, fondo, tamaño); el resto es del proyecto entero. */
+export function levelWrite(p, i, view) {
+  const list = toLevels(p);
+  if (!list[i]) return view;
+  list[i] = { ...list[i], sprites: view.sprites, background: view.background, stage: view.stage };
+  const top = { ...view, levels: p.levels };
+  return fromLevels(top, list);
+}
+
+/** Copia de un nivel con objetos nuevos: los bloques que nombran a un objeto apuntan a su copia. */
+export function copyLevel(level) {
+  const ids = new Map(level.sprites.map((s) => [s.id, uid()]));
+  let json = JSON.stringify(level.sprites);
+  for (const [a, b] of ids) json = json.split(a).join(b);
+  const stage = level.stage ? { ...level.stage } : undefined;
+  return { id: uid(), sprites: JSON.parse(json), background: level.background, ...(stage ? { stage } : {}) };
+}

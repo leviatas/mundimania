@@ -180,6 +180,10 @@ input { font: inherit; color: inherit; }
 .bg-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .bg-chip { height: 36px; padding: 0 10px; border-radius: 18px; border: 2px solid var(--line); background: #fff; font-size: 13px; font-weight: 800; }
 .bg-chip.is-sel { border-color: var(--primary); background: #f0f0ff; }
+.levels-row { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+.level-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.level-chips .bg-chip:not(.level-add) { min-width: 40px; font-weight: 900; }
+.level-tip { font-weight: 700; }
 .stage-size { display: flex; flex-wrap: wrap; gap: 8px 16px; }
 .stepper { display: flex; align-items: center; gap: 6px; font-weight: 800; }
 .stepper-label { font-size: 13px; min-width: 64px; }

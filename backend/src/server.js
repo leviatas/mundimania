@@ -72,6 +72,11 @@ function validThumb(t) {
 function validData(d) {
   if (!d || typeof d !== 'object' || !Array.isArray(d.sprites)) return null;
   if (d.sprites.length > 60) return null;
+  // niveles 2, 3…: cada uno con sus objetos (mismo tope que el nivel 1)
+  if (d.levels !== undefined) {
+    if (!Array.isArray(d.levels) || d.levels.length > 9) return null;
+    if (!d.levels.every((l) => l && typeof l === 'object' && Array.isArray(l.sprites) && l.sprites.length <= 60)) return null;
+  }
   return JSON.stringify(d);
 }
 

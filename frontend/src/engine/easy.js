@@ -182,6 +182,7 @@ export function createEasy(E, STOP) {
         s.setPos(s.home.x, s.home.y); s.vx = 0; s.vy = 0;
         return blink(s, 0.6);
       case 'win': E.explode(s, '🌟', 18); api().win(); return;
+      case 'next': E.explode(s, '🌟', 18); api().nextLevel(); return;
       case 'lose': api().lose(); return;
       case 'hello': playSound('pop'); await s.sayFor('¡Hola!', 1.5); return;
       case 'superjump':
@@ -461,7 +462,8 @@ export function createEasy(E, STOP) {
       await s.frame();
     },
     async lives(s, n) {
-      api().setLives(num(n, 3, 1, 99));
+      // al pasar de nivel se siguen con las vidas que quedaban
+      if (!E.livesSet) { api().setLives(num(n, 3, 1, 99)); E.livesSet = true; }
       while (api().getLives() > 0) await s.frame();
       api().lose();
       await s.frame();
@@ -476,7 +478,7 @@ export function createEasy(E, STOP) {
         E.vars[label] = left;
         if (left <= 3 && left > 0) playSound('tambor');
       }
-      if (result === 'lose') api().lose(); else api().win();
+      if (result === 'lose') api().lose(); else if (result === 'next') api().nextLevel(); else api().win();
       await s.frame();
     },
     background(s, bg) { api().setBackground(String(bg)); },

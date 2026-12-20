@@ -23,6 +23,9 @@ export const stageSize = (p) => ({
   w: clamp(Math.round(p?.stage?.w) || 1, 1, STAGE_MAX.w),
   h: clamp(Math.round(p?.stage?.h) || 1, 1, STAGE_MAX.h),
 });
+/** Lo que se arma en un nivel: el 1 está arriba del proyecto, los demás en project.levels. */
+const levelOf = (p, i) => (i > 0 && p?.levels?.[i - 1]) || p;
+const levelsIn = (p) => 1 + (p?.levels?.length || 0);
 const worldOf = (p) => {
   const { w, h } = stageSize(p);
   return { minX: -W / 2, maxX: -W / 2 + W * w, minY: -H / 2, maxY: -H / 2 + H * h };
@@ -259,7 +262,10 @@ export class Engine {
     this.pen = document.createElement('canvas');
     this.penCtx = this.pen.getContext('2d');
     this.editCam = { x: 0, y: 0 };
-    this.editZoom = 1; // acercar/alejar la vista mientras se arma (pellizco o ctrl+rueda)
+    this.editZoom = 1;
+    this.editLevel = 0; // nivel que se está armando
+    this.levelIdx = 0;  // nivel que se está jugando
+    this.pendingLevel = null; // acercar/alejar la vista mientras se arma (pellizco o ctrl+rueda)
     this.selectedId = null;
     this.editable = true;
     this.tiltXY = { x: 0, y: 0 };
@@ -268,8 +274,14 @@ export class Engine {
     this._bindPointer();
   }
 
+  /** Objetos, fondo y tamaño del nivel que se ve: el que se juega, o el que se arma. */
+  get design() {
+    return levelOf(this.project, this.editing ? this.editLevel : this.levelIdx);
+  }
+
   resetWorldState() {
-    this.background = this.project?.background || 'cielo';
+    this.background = this.design?.background || 'cielo';
+    this.livesSet = false; this.pendingLevel = null;
     this.score = 0; this.lives = 3; this.level = 1;
     this.hud = { score: false, lives: false, level: false };
     this.banner = null; this.flashColor = null; this.flashUntil = 0;
@@ -284,7 +296,7 @@ export class Engine {
 
   /** Ajusta el mundo al tamaño del escenario del proyecto (y la hoja del lápiz para que lo cubra entero). */
   applyWorld() {
-    this.baseWorld = worldOf(this.project);
+    this.baseWorld = worldOf(this.design);
     this.world = { ...this.baseWorld };
     const b = this.baseWorld;
     const big = b.maxX - b.minX > W || b.maxY - b.minY > H;
@@ -328,32 +340,61 @@ export class Engine {
   }
 
   // ---------- proyecto ----------
-  setProject(project) {
+  setProject(project, level = this.editLevel) {
     this.project = project;
+    this.editLevel = clamp(level | 0, 0, levelsIn(project) - 1);
     if (!this.running && !this.halted) {
-      const b = this.baseWorld, n = worldOf(project);
+      const b = this.baseWorld, n = worldOf(this.design);
       if (!b || b.maxX !== n.maxX || b.maxY !== n.maxY) this.applyWorld();
       this.buildFromDesign();
     }
   }
 
-  buildFromDesign() {
-    const p = this.project;
+  buildFromDesign(resetVars = true) {
+    const p = this.project, d = this.design;
     if (!p) return;
-    this.sprites = p.sprites.map((d) => new Sprite(this, d));
-    this.background = p.background || 'cielo';
-    this.vars = Object.fromEntries((p.variables || []).map((v) => [v, 0]));
+    this.sprites = d.sprites.map((x) => new Sprite(this, x));
+    this.background = d.background || 'cielo';
+    if (resetVars) this.vars = Object.fromEntries((p.variables || []).map((v) => [v, 0]));
+  }
+
+  get levelCount() { return levelsIn(this.project); }
+
+  /** Pide pasar a otro nivel (se hace al principio del próximo cuadro). Si no hay más niveles, se gana. */
+  requestLevel(i) {
+    if (!this.running || this.pendingLevel !== null) return;
+    this.pendingLevel = i;
+  }
+
+  /** Cambia de nivel en pleno juego: se conservan los puntos, las vidas y las variables. */
+  enterLevel(i) {
+    if (i >= this.levelCount) { this.api.win(); return; }
+    this.stopThreads();
+    this.levelIdx = Math.max(0, i);
+    this.level = this.levelIdx + 1;
+    this.hud.level = true;
+    this.cam = { x: 0, y: 0 }; this.followed = null;
+    this.particles = [];
+    this.applyWorld();
+    this.penCtx.clearRect(0, 0, this.pen.width, this.pen.height);
+    this.buildFromDesign(false);
+    this.banner = { text: `🏁 Nivel ${this.level}`, color: '#fff', until: performance.now() + 1500 };
+    playSound('ganar');
+    this.fire('flag', (s) => !s.isClone);
   }
 
   // ---------- ejecución ----------
-  start(codes) {
+  start(codes, level = 0) {
     audioUnlock();
     this.stopThreads();
     this.halted = false;
+    this.running = true; // así "design" ya mira el nivel que se juega
+    this.levelIdx = clamp(level | 0, 0, this.levelCount - 1);
     this.resetWorldState();
     this.buildFromDesign();
     this.handlers = new Map();
     this.controls = this.project?.controls || 'auto';
+    if (this.levelCount > 1) { this.level = this.levelIdx + 1; this.hud.level = true; }
     const usesTilt = Object.values(codes).some((c) => c.includes('E.tilt('));
     if (usesTilt) this.enableTilt();
 
@@ -366,7 +407,8 @@ export class Engine {
         // eslint-disable-next-line no-new-func
         new Function('E', 'V', '"use strict";\n' + code)(E, this.vars);
       } catch (e) {
-        this.cb.onError?.(`Error en ${this.project.sprites.find((s) => s.id === tid)?.name}: ${e.message}`);
+        const all = [this.project.sprites, ...(this.project.levels || []).map((l) => l.sprites)].flat();
+        this.cb.onError?.(`Error en ${all.find((s) => s.id === tid)?.name}: ${e.message}`);
       }
     }
     this.running = true;
@@ -723,7 +765,13 @@ export class Engine {
       addLives: (v) => { E.lives += v; E.hud.lives = true; },
       setLives: (v) => { E.lives = v; E.hud.lives = true; },
       getLives: () => E.lives,
-      setLevel: (v) => { E.level = v; E.hud.level = true; },
+      // "ir al nivel N": si el proyecto tiene ese nivel armado, se pasa a él; si no, solo cambia el número
+      setLevel: (v) => {
+        const i = Math.round(v) - 1;
+        if (E.levelCount > 1 && i >= 0 && i < E.levelCount && i !== E.levelIdx) { E.requestLevel(i); return; }
+        E.level = v; E.hud.level = true;
+      },
+      nextLevel: () => E.requestLevel(E.levelIdx + 1),
       getLevel: () => E.level,
       win: () => { E.banner = { text: '¡GANASTE! 🏆', color: '#ffd93d', until: Infinity }; E.confetti(); playSound('ganar'); E.halt(); },
       lose: () => { E.banner = { text: '💀 FIN DEL JUEGO', color: '#ff6b6b', until: Infinity }; playSound('perder'); E.halt(); },
@@ -741,6 +789,11 @@ export class Engine {
   // ---------- bucle principal ----------
   tick = () => {
     this._raf = requestAnimationFrame(this.tick);
+    if (this.running && this.pendingLevel !== null) {
+      const i = this.pendingLevel;
+      this.pendingLevel = null;
+      this.enterLevel(i);
+    }
     if (this.running) {
       this.stepPhysics();
       this.checkHits();

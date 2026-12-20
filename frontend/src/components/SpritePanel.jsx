@@ -56,12 +56,31 @@ function BodyButton({ sel, onUpdate }) {
   );
 }
 
-export default function SpritePanel({ project, selectedId, onSelect, onAdd, onUpdate, onDelete, onDuplicate, onBackground, onStageSize, onKit }) {
+/** Niveles del juego: cada uno es otro escenario con sus objetos. */
+function LevelsRow({ level, levels, onLevel, onAdd, onDelete }) {
+  return (
+    <div className="levels-row">
+      <span className="label">🏁 Niveles</span>
+      <div className="level-chips">
+        {Array.from({ length: levels }, (_, i) => (
+          <button key={i} className={`bg-chip ${i === level ? 'is-sel' : ''}`} aria-pressed={i === level}
+            onClick={() => onLevel(i)} title={`Armar el nivel ${i + 1}`}>{i + 1}</button>
+        ))}
+        <button className="bg-chip level-add" onClick={onAdd} title="Agregar un nivel (copia del que estás viendo)">➕ Nuevo nivel</button>
+        {levels > 1 && <button className="btn-small danger" onClick={onDelete} title={`Borrar el nivel ${level + 1}`} aria-label={`Borrar el nivel ${level + 1}`}>🗑️</button>}
+      </div>
+      {levels > 1 && <span className="label level-tip">▶ empieza en el nivel que estás viendo. Se pasa al siguiente con “pasar al siguiente nivel” o la 🚪 Puerta.</span>}
+    </div>
+  );
+}
+
+export default function SpritePanel({ project, level = 0, levels = 1, onLevel, onAddLevel, onDeleteLevel, selectedId, onSelect, onAdd, onUpdate, onDelete, onDuplicate, onBackground, onStageSize, onKit }) {
   const [picker, setPicker] = useState(null); // 'add' | 'costume'
   const sel = project.sprites.find((s) => s.id === selectedId);
 
   return (
     <div className="sprite-panel">
+      {onLevel && <LevelsRow level={level} levels={levels} onLevel={onLevel} onAdd={onAddLevel} onDelete={onDeleteLevel} />}
       <div className="sprite-list">
         {project.sprites.map((s) => (
           <button key={s.id} className={`sprite-card ${s.id === selectedId ? 'is-sel' : ''}`} onClick={() => onSelect(s.id)}>

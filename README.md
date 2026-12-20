@@ -26,6 +26,9 @@ superpoderes, pensada para usarse cómodamente en **tablet y celular**.
   Trae 5 juegos de ejemplo armados solo con súper bloques. En modo Pro los súper bloques siguen disponibles en la última categoría
   y los dos tipos de bloques se pueden mezclar.
 - **Eventos potentes**: al chocar con otro objeto, al tocar un objeto, al tocar el escenario, mensajes, clones.
+- **Niveles 🏁**: en Objetos → Niveles se agregan niveles (cada uno es una copia editable del anterior, con sus
+  objetos, fondo y tamaño). Se pasa al siguiente con el bloque “pasar al siguiente nivel”, o en el modo Fácil con la
+  🚪 Puerta o la tarjeta “➡️ se pasa al siguiente nivel”; los puntos y las vidas se conservan y después del último se gana.
 - **Sensores extra**: inclinación del dispositivo (tablet/celu), dedo/mouse, cronómetro, preguntar y responder.
 - **Sonidos sintetizados** (sin archivos): pop, moneda, salto, láser, explosión, notas musicales y voz en voz alta.
 - **Objetos con emojis**: cientos de personajes listos, con varios disfraces.

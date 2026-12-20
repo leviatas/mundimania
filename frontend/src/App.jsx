@@ -18,6 +18,7 @@ import { registry } from './blocks/registry.js';
 import {
   newProject, newSprite, uid, loadLocal, saveLocal, saveRemote, loadRemote, isOwned, countPlay, getAuthor, setAuthor,
   projectMode, getModePref, setModePref,
+  levelView, levelWrite, toLevels, fromLevels, copyLevel, levelCount, MAX_LEVELS,
 } from './project.js';
 
 // Mismo criterio que el CSS: celular, tablet vertical o teléfono acostado.
@@ -43,6 +44,7 @@ export default function App() {
   const [serverId, setServerId] = useState(saved?.serverId || null);
   const [selectedId, setSelectedId] = useState(() => (saved?.project || project).sprites[0]?.id);
   const [loadKey, setLoadKey] = useState(0);
+  const [level, setLevel] = useState(0); // nivel que se está armando (0 = nivel 1)
   const [running, setRunning] = useState(false);
   const [view, setView] = useState(playMode ? 'stage' : 'code');
   const [modal, setModal] = useState(null);
@@ -72,12 +74,22 @@ export default function App() {
   const projectRef = useRef(project);
   projectRef.current = project;
 
+  const levelRef = useRef(level);
+
   /** Cambia el proyecto de forma síncrona (projectRef queda al día enseguida). */
   const commit = useCallback((fn) => {
     const next = fn(projectRef.current);
     projectRef.current = next;
     setProject(next);
   }, []);
+  /** Como commit, pero fn recibe y devuelve el nivel que se está armando (sus objetos, fondo y tamaño). */
+  const commitLevel = useCallback((fn) => {
+    const i = levelRef.current;
+    commit((p) => levelWrite(p, i, fn(levelView(p, i))));
+  }, [commit]);
+
+  // el nivel que se está armando, visto como un proyecto de un solo nivel
+  const scene = levelView(project, level);
 
   const notify = useCallback((msg, kind = 'info') => {
     setToast({ msg, kind, id: uid() });
@@ -89,7 +101,7 @@ export default function App() {
   }, [toast]);
 
   // registro de nombres para los desplegables de bloques
-  registry.sprites = project.sprites.map((s) => ({ id: s.id, name: s.name }));
+  registry.sprites = scene.sprites.map((s) => ({ id: s.id, name: s.name }));
 
   const replaceProject = useCallback((p, sid = null) => {
     editorRef.current?.flush();
@@ -99,6 +111,8 @@ export default function App() {
     projectRef.current = copy;
     setProject(copy);
     setServerId(sid);
+    levelRef.current = 0;
+    setLevel(0);
     setSelectedId(copy.sprites[0]?.id);
     setLoadKey((k) => k + 1);
   }, []);
@@ -154,8 +168,8 @@ export default function App() {
   }, []);
 
   const updateSprite = useCallback((id, patch) => {
-    commit((p) => ({ ...p, sprites: p.sprites.map((s) => (s.id === id ? { ...s, ...patch } : s)) }));
-  }, [commit]);
+    commitLevel((p) => ({ ...p, sprites: p.sprites.map((s) => (s.id === id ? { ...s, ...patch } : s)) }));
+  }, [commitLevel]);
 
   const onBlocksChange = useCallback((id, blocks) => updateSprite(id, { blocks }), [updateSprite]);
 
@@ -174,12 +188,13 @@ export default function App() {
     const eng = engineRef.current;
     if (!eng) return;
     const codes = {};
-    for (const s of p.sprites) {
+    for (const s of toLevels(p).flatMap((l) => l.sprites)) {
       try { codes[s.id] = generateCode(s.blocks); }
       catch (e) { notify(`Problema con los bloques de ${s.name}`, 'error'); console.error(e); }
     }
-    eng.setProject(p);
-    eng.start(codes);
+    // ▶ empieza en el nivel que se está armando (así se prueba cada nivel); el enlace para jugar, en el 1
+    eng.setProject(p, levelRef.current);
+    eng.start(codes, levelRef.current);
     // el foco no se queda en ▶: así ESPACIO dispara/salta en vez de reiniciar el juego
     if (document.activeElement instanceof HTMLElement && document.activeElement.tagName === 'BUTTON') document.activeElement.blur();
     if (playMode && route) countPlay(route.id);
@@ -197,27 +212,26 @@ export default function App() {
 
   const addSprite = (emoji) => {
     const art = artOf(emoji);
-    const s = newSprite(emoji, art?.name || 'Objeto', project.sprites);
+    const s = newSprite(emoji, art?.name || 'Objeto', scene.sprites);
     s.blocks = null;
     if (art) s.rotation = 'none';
-    commit((p) => ({ ...p, sprites: [...p.sprites, s] }));
+    commitLevel((p) => ({ ...p, sprites: [...p.sprites, s] }));
     setSelectedId(s.id);
   };
 
   const duplicateSprite = (id) => {
-    const p = latestProject();
+    const p = levelView(latestProject(), levelRef.current);
     const src = p.sprites.find((s) => s.id === id);
     const copy = { ...structuredClone(src), id: uid(), name: newSprite('', src.name, p.sprites).name, x: src.x + 30 };
-    commit((q) => ({ ...q, sprites: [...q.sprites, copy] }));
+    commitLevel((q) => ({ ...q, sprites: [...q.sprites, copy] }));
     setSelectedId(copy.id);
   };
 
   const deleteSprite = (id) => {
-    const s = project.sprites.find((x) => x.id === id);
+    const s = scene.sprites.find((x) => x.id === id);
     if (!window.confirm(`¿Borrar a ${s?.name}? Se pierden sus bloques.`)) return;
-    latestProject();
-    const sprites = projectRef.current.sprites.filter((x) => x.id !== id);
-    commit((p) => ({ ...p, sprites }));
+    const sprites = levelView(latestProject(), levelRef.current).sprites.filter((x) => x.id !== id);
+    commitLevel((p) => ({ ...p, sprites }));
     setSelectedId(sprites[0]?.id);
   };
 
@@ -236,7 +250,35 @@ export default function App() {
     return id;
   };
 
-  const selected = project.sprites.find((s) => s.id === selectedId) || project.sprites[0];
+  const selected = scene.sprites.find((s) => s.id === selectedId) || scene.sprites[0];
+
+  // ---------- niveles: cada uno con sus objetos, su fondo y su tamaño ----------
+  const switchLevel = (i) => {
+    editorRef.current?.flush();
+    levelRef.current = i;
+    setLevel(i);
+    setSelectedId(levelView(projectRef.current, i).sprites[0]?.id);
+  };
+  const addLevel = () => {
+    const p = latestProject(), cur = levelRef.current;
+    if (levelCount(p) >= MAX_LEVELS) { notify(`Se pueden armar hasta ${MAX_LEVELS} niveles`); return; }
+    const list = toLevels(p);
+    list.splice(cur + 1, 0, copyLevel(list[cur]));
+    commit(() => fromLevels(p, list));
+    switchLevel(cur + 1);
+    notify(mode === 'facil'
+      ? `🏁 Nivel ${cur + 2} listo: es una copia del nivel ${cur + 1}. Cambiá las cosas de lugar y, en el nivel anterior, poné una 🚪 Puerta (🧰 Piezas) o una tarjeta "➡️ se pasa al siguiente nivel".`
+      : `🏁 Nivel ${cur + 2} listo: es una copia del nivel ${cur + 1}. Para llegar acá, usá el bloque "pasar al siguiente nivel" (en Juego).`);
+  };
+  const deleteLevel = () => {
+    const p = latestProject(), cur = levelRef.current;
+    if (levelCount(p) <= 1) return;
+    if (!window.confirm(`¿Borrar el nivel ${cur + 1} con todos sus objetos y bloques?`)) return;
+    const list = toLevels(p);
+    list.splice(cur, 1);
+    commit(() => fromLevels(p, list));
+    switchLevel(Math.max(0, cur - 1));
+  };
 
   // ---------- modo Fácil (súper bloques) / Pro (todos los bloques) ----------
   const mode = projectMode(project);
@@ -261,9 +303,9 @@ export default function App() {
     notify('🎮 ¡Juego armado! Tocá ▶ para probarlo y después agregale piezas con 🧰');
   };
   const addPiece = (piece) => {
-    const p = latestProject();
+    const p = levelView(latestProject(), levelRef.current);
     const s = makePieceSprite(piece, p.sprites);
-    commit((q) => ({ ...q, sprites: [...q.sprites, s] }));
+    commitLevel((q) => ({ ...q, sprites: [...q.sprites, s] }));
     setSelectedId(s.id);
     notify(`➕ Agregué ${s.name}. Arrastralo en el escenario a donde quieras.`);
   };
@@ -394,7 +436,7 @@ export default function App() {
           </div>
           {whoOpen && (
             <div className="who-pop" role="menu">
-              {project.sprites.map((s) => (
+              {scene.sprites.map((s) => (
                 <button key={s.id} className={`sprite-card ${s.id === selected?.id ? 'is-sel' : ''}`}
                   onClick={() => { setSelectedId(s.id); setWhoOpen(false); }}>
                   <CostumeIcon className="sprite-emoji" c={s.costumes[s.costume] || s.costumes[0]} size={40} />
@@ -410,20 +452,25 @@ export default function App() {
 
         <section className="pane pane-side">
           <div className="pane-stage">
-            <Stage engineRef={engineRef} project={project} selectedId={selected?.id} running={running} onRun={run} onStop={stop}
+            <Stage engineRef={engineRef} project={project} level={level} selectedId={selected?.id} running={running} onRun={run} onStop={stop}
               callbacks={stageCallbacks} full={full} setFull={setFull} />
           </div>
           <div className="pane-sprites">
             <SpritePanel
-              project={project}
+              project={scene}
+              level={level}
+              levels={levelCount(project)}
+              onLevel={switchLevel}
+              onAddLevel={addLevel}
+              onDeleteLevel={deleteLevel}
               selectedId={selected?.id}
               onSelect={(id) => { setSelectedId(id); }}
               onAdd={addSprite}
               onUpdate={updateSprite}
               onDelete={deleteSprite}
               onDuplicate={duplicateSprite}
-              onBackground={(background) => commit((p) => ({ ...p, background }))}
-              onStageSize={(stage) => commit((p) => ({ ...p, stage }))}
+              onBackground={(background) => commitLevel((p) => ({ ...p, background }))}
+              onStageSize={(stage) => commitLevel((p) => ({ ...p, stage }))}
               onKit={mode === 'facil' ? () => setKit({ genre: project.genre, tab: 'pieces' }) : null}
             />
           </div>
@@ -461,7 +508,7 @@ export default function App() {
       {help && <HelpMenu welcome={help === 'welcome'} onPick={pickHelp} onClose={help === 'welcome' ? closeWelcome : () => setHelp(null)} />}
       {kit && <KitPicker genre={kit.genre} tab={kit.tab} onStart={startGenre} onAdd={addPiece} onClose={() => setKit(null)} />}
       {manual && <Manual mode={mode} focus={manual.focus} onClose={() => setManual(null)} onUse={addBlockFromManual} />}
-      {tutorial && <Tutorial project={project} engineRef={engineRef} editorRef={editorRef} setView={setView}
+      {tutorial && <Tutorial project={scene} engineRef={engineRef} editorRef={editorRef} setView={setView}
         onStart={startTutorial} onManual={() => setManual({})} onClose={() => { setTutorial(false); setView('code'); }} />}
       {toast && <div className={`toast toast-${toast.kind}`} key={toast.id}>{toast.msg}</div>}
     </div>

@@ -4,7 +4,7 @@ import TouchControls from './TouchControls.jsx';
 
 const isTouch = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
 
-export default function Stage({ engineRef, project, selectedId, running, onRun, onStop, callbacks, full, setFull, editable = true }) {
+export default function Stage({ engineRef, project, level = 0, selectedId, running, onRun, onStop, callbacks, full, setFull, editable = true }) {
   const canvasRef = useRef(null);
   const [controls, setControls] = useState('none');
   const [ask, setAsk] = useState(null); // {q, resolve}
@@ -28,7 +28,7 @@ export default function Stage({ engineRef, project, selectedId, running, onRun, 
     return () => { eng.destroy(); engineRef.current = null; };
   }, [engineRef]);
 
-  useEffect(() => { engineRef.current?.setProject(project); }, [project, engineRef]);
+  useEffect(() => { engineRef.current?.setProject(project, level); }, [project, level, engineRef]);
   useEffect(() => { if (engineRef.current) engineRef.current.selectedId = selectedId; }, [selectedId, engineRef]);
   useEffect(() => { if (engineRef.current) engineRef.current.editable = editable; }, [editable, engineRef]);
   useEffect(() => { if (!running) setAsk(null); }, [running]);
@@ -64,7 +64,7 @@ export default function Stage({ engineRef, project, selectedId, running, onRun, 
       <div className="stage-bar">
         <button className="btn-run" onClick={onRun} title="Empezar" aria-label="Empezar">▶</button>
         <button className="btn-stop" onClick={onStop} title="Detener" aria-label="Detener">■</button>
-        <span className="stage-title">{project?.title}</span>
+        <span className="stage-title">{project?.title}{project?.levels?.length > 0 && !running ? ` · Nivel ${level + 1}` : ''}</span>
         <button className="btn-ghost" onClick={toggleFull} title="Pantalla completa" aria-label="Pantalla completa">
           {full ? '🗗' : '⛶'}
         </button>

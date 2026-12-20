@@ -278,6 +278,8 @@ export const BLOCKS = [
   { type: 'gm_lives', cat: 'game', kind: 'num', msg: 'vidas', gen: () => call('E.getLives()') },
   { type: 'gm_level_set', cat: 'game', kind: 'stmt', msg: 'ir al nivel %1', args: [N('V', 1)],
     gen: (b, g) => `E.setLevel(${num(b, g, 'V')});\n` },
+  { type: 'gm_level_next', cat: 'game', kind: 'stmt', msg: 'pasar al siguiente nivel ➡️',
+    gen: () => `E.nextLevel();\nawait s.frame();\n` },
   { type: 'gm_level', cat: 'game', kind: 'num', msg: 'nivel', gen: () => call('E.getLevel()') },
   { type: 'gm_win', cat: 'game', kind: 'cap', msg: '¡ganaste! 🏆', gen: () => `E.win();\nawait s.frame();\n` },
   { type: 'gm_lose', cat: 'game', kind: 'cap', msg: 'fin del juego 💀', gen: () => `E.lose();\nawait s.frame();\n` },
@@ -326,6 +328,7 @@ const ACTIONS = [
   ['🦘 salto', 'jump'],
   ['❤️ +1 vida y desaparezco', 'life'],
   ['🏆 ¡se gana el juego!', 'win'],
+  ['➡️ se pasa al siguiente nivel', 'next'],
   ['💀 se termina el juego', 'lose'],
   ['👉 le saco una vida', 'hurt_other'],
   ['👉 le saco una vida y exploto', 'hurt_other_boom'],
@@ -349,6 +352,7 @@ const TAP_ACTIONS = [
   ['💬 digo ¡Hola!', 'hello'],
   ['🦘 salto', 'jump'],
   ['🏆 ¡se gana el juego!', 'win'],
+  ['➡️ se pasa al siguiente nivel', 'next'],
 ];
 /** Corre al empezar en el objeto y también en cada copia (clon) que nazca. */
 const both = (callCode) => `E.on("flag", (s) => ${callCode});\nE.on("clone", (s) => ${callCode});\n`;
@@ -427,7 +431,7 @@ export const EASY_BLOCKS = [
     args: [NF('N', 3, 1, 9)],
     gen: (b) => once(`E.ez.lives(s, ${nf(b, 'N')})`) },
   { type: 'ez_timer', cat: 'ez_rules', kind: 'card', msg: '⏱️ cuenta regresiva de %1 seg: al terminar %2',
-    args: [NF('SECS', 30, 1, 600), D('RESULT', [['🏆 se gana', 'win'], ['💀 se pierde', 'lose']])],
+    args: [NF('SECS', 30, 1, 600), D('RESULT', [['🏆 se gana', 'win'], ['➡️ se pasa al siguiente nivel', 'next'], ['💀 se pierde', 'lose']])],
     gen: (b) => once(`E.ez.timer(s, ${nf(b, 'SECS')}, ${fld(b, 'RESULT')})`) },
   { type: 'ez_background', cat: 'ez_rules', kind: 'card', msg: '🖼️ el fondo es %1',
     args: [D('BG', BACKGROUNDS)],

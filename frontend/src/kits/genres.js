@@ -17,7 +17,7 @@ export const GENRES = [
       card('ez_platformer', { V: 5, J: 17 }), card('ez_camera'),
       card('ez_platform'), card('ez_move', { MODE: 'patrol', V: 1 }), card('ez_move', { MODE: 'updown', V: 1 }),
       card('ez_touch', { ACTION: 'coin' }), card('ez_touch', { ACTION: 'hurt_other' }), card('ez_touch', { ACTION: 'reset_other' }),
-      card('ez_touch', { ACTION: 'bounce_other' }), card('ez_touch', { ACTION: 'win' }),
+      card('ez_touch', { ACTION: 'bounce_other' }), card('ez_touch', { ACTION: 'win' }), card('ez_touch', { ACTION: 'next' }),
       card('ez_lives', { N: 3 }), card('ez_goal', { N: 5 }),
     ],
     pieces: [
@@ -47,6 +47,8 @@ export const GENRES = [
         cards: [card('ez_touch', { TARGET: P, ACTION: 'bounce_other' })] },
       { id: 'meta', costume: '#bandera', name: 'Meta', desc: 'Al llegar, ¡ganás!', rotation: 'none',
         cards: [card('ez_touch', { TARGET: P, ACTION: 'win' })] },
+      { id: 'puerta', costume: '🚪', name: 'Puerta', desc: 'Al llegar, pasás al siguiente nivel', rotation: 'none',
+        cards: [card('ez_touch', { TARGET: P, ACTION: 'next' })] },
     ],
     starter: {
       title: 'Mi juego de plataformas', background: 'cielo',
@@ -202,7 +204,7 @@ export const GENRES = [
     desc: 'Paredes que no se atraviesan, fantasmas que persiguen y un premio al final.',
     cards: [
       card('ez_player', { MODE: 'free', V: 4 }), card('ez_wall'), card('ez_chase', { V: 1 }), card('ez_move', { MODE: 'patrol', V: 2 }),
-      card('ez_touch', { ACTION: 'win' }), card('ez_touch', { ACTION: 'reset_other' }), card('ez_touch', { ACTION: 'teleport_other' }),
+      card('ez_touch', { ACTION: 'win' }), card('ez_touch', { ACTION: 'next' }), card('ez_touch', { ACTION: 'reset_other' }), card('ez_touch', { ACTION: 'teleport_other' }),
       card('ez_touch', { ACTION: 'coin' }),
     ],
     pieces: [
@@ -212,6 +214,8 @@ export const GENRES = [
       { id: 'ladrillos', costume: '#ladrillo', name: 'Ladrillos', desc: 'Otra pared', rotation: 'none', cards: [card('ez_wall')] },
       { id: 'queso', costume: '🧀', name: 'Queso', desc: 'Al llegar, ¡ganás!', x: 205, y: 145, size: 70,
         cards: [card('ez_touch', { TARGET: P, ACTION: 'win' }), card('ez_anim', { KIND: 'pulse' })] },
+      { id: 'puerta', costume: '🚪', name: 'Puerta', desc: 'Al llegar, pasás al siguiente nivel', size: 70, rotation: 'none',
+        cards: [card('ez_touch', { TARGET: P, ACTION: 'next' }), card('ez_anim', { KIND: 'pulse' })] },
       { id: 'fantasma', costume: '👻', name: 'Fantasma', desc: 'Te persigue (atraviesa paredes)', x: 200, y: -140, size: 70,
         cards: [card('ez_chase', { TARGET: P, V: 1 }), card('ez_touch', { TARGET: P, ACTION: 'reset_other' }), card('ez_anim', { KIND: 'float' })] },
       { id: 'gato', costume: '🐱', name: 'Gato guardián', desc: 'Patrulla y te manda al inicio', size: 70, body: 'off',

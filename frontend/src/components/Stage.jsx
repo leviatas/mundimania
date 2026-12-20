@@ -4,7 +4,8 @@ import TouchControls from './TouchControls.jsx';
 
 const isTouch = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
 
-export default function Stage({ engineRef, project, level = 0, selectedId, running, onRun, onStop, callbacks, full, setFull, editable = true }) {
+export default function Stage({ engineRef, project, level = 0, selectedId, running, onRun, onStop, callbacks, full, setFull, editable = true,
+  onUndo, onRedo, canUndo, canRedo }) {
   const canvasRef = useRef(null);
   const [controls, setControls] = useState('none');
   const [ask, setAsk] = useState(null); // {q, resolve}
@@ -67,6 +68,12 @@ export default function Stage({ engineRef, project, level = 0, selectedId, runni
         <button className="btn-run" onClick={onRun} title="Empezar" aria-label="Empezar">▶</button>
         <button className="btn-stop" onClick={onStop} title="Detener" aria-label="Detener">■</button>
         <span className="stage-title">{project?.title}{project?.levels?.length > 0 && !running ? ` · Nivel ${level + 1}` : ''}</span>
+        {onUndo && !running && !full && (
+          <span className="stage-undo">
+            <button onClick={onUndo} disabled={!canUndo} title="Deshacer el último cambio del escenario" aria-label="Deshacer en el escenario">↶</button>
+            <button onClick={onRedo} disabled={!canRedo} title="Rehacer" aria-label="Rehacer en el escenario">↷</button>
+          </span>
+        )}
         <button className="btn-ghost" onClick={toggleFull} title="Pantalla completa" aria-label="Pantalla completa">
           {full ? '🗗' : '⛶'}
         </button>

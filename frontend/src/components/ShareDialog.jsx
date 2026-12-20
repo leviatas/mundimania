@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import Modal from './Modal.jsx';
+import { ownerKey } from '../project.js';
 
 export default function ShareDialog({ project, serverId, onClose, onSave, onChangeMeta }) {
   const [shared, setShared] = useState(true);
@@ -11,6 +12,9 @@ export default function ShareDialog({ project, serverId, onClose, onSave, onChan
   const base = `${location.origin}${location.pathname}`;
   const playLink = savedId && `${base}#/play/${savedId}`;
   const editLink = savedId && `${base}#/p/${savedId}`;
+  const key = savedId && ownerKey(savedId);
+  const keyLink = key && `${base}#/p/${savedId}?llave=${key}`;
+  const [showKey, setShowKey] = useState(false);
 
   const save = async () => {
     setBusy(true); setError(null);
@@ -54,6 +58,19 @@ export default function ShareDialog({ project, serverId, onClose, onSave, onChan
             <input readOnly value={editLink} onFocus={(e) => e.target.select()} />
             <button onClick={() => copy(editLink, 'edit')}>{copied === 'edit' ? '✔' : '📋'}</button>
           </div>
+          <p className="share-note">🔒 Con estos enlaces los demás pueden jugar y mirar tus bloques, pero no cambiar tu proyecto: si guardan, se hace una copia de ellos.</p>
+          {keyLink && (showKey ? (
+            <div className="share-key">
+              <p>🔑 <b>Enlace con permiso para editar.</b> Quien lo abra puede cambiar <b>tu</b> proyecto. Usalo para seguir desde otro dispositivo, o dáselo solo a alguien de confianza.</p>
+              <div className="link-row">
+                <span>🔑 Para editar</span>
+                <input readOnly value={keyLink} onFocus={(e) => e.target.select()} />
+                <button onClick={() => copy(keyLink, 'key')}>{copied === 'key' ? '✔' : '📋'}</button>
+              </div>
+            </div>
+          ) : (
+            <button className="btn-link" onClick={() => setShowKey(true)}>🔑 Dar permiso para editar (por ejemplo, para seguir en otro dispositivo)</button>
+          ))}
           {navigator.share && (
             <button className="btn-primary" onClick={() => navigator.share({ title: project.title, text: '¡Mirá el juego que hice!', url: playLink }).catch(() => {})}>
               📤 Compartir…

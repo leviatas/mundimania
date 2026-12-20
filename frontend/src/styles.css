@@ -233,6 +233,10 @@ input { font: inherit; color: inherit; }
 .muted { color: var(--muted); font-weight: 700; }
 .share-links { background: #f0fff6; border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
 .share-links p { margin: 0; font-weight: 900; }
+.share-links .share-note { font-weight: 700; font-size: 13px; color: var(--muted); }
+.share-key { background: #fff7e0; border: 2px solid #ffd27a; border-radius: 12px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.share-key p { font-weight: 700; font-size: 13px; }
+.btn-link { border: 0; background: transparent; color: var(--primary); font-weight: 800; text-align: left; padding: 4px 0; cursor: pointer; text-decoration: underline; }
 .link-row { display: grid; grid-template-columns: auto 1fr 44px; gap: 6px; align-items: center; font-size: 13px; font-weight: 800; }
 .link-row input { height: 40px; border-radius: 10px; border: 2px solid var(--line); padding: 0 8px; font-size: 13px; min-width: 0; }
 .link-row button { height: 40px; border-radius: 10px; border: 2px solid var(--line); background: #fff; }
@@ -604,3 +608,15 @@ button.card .card-title { padding-bottom: 10px; }
   .side-split span { width: 64px; height: 6px; border-radius: 3px; background: #c9cbe6; }
   .side-split:hover span, .side-split:active span { background: var(--primary); }
 }
+.code-split { display: none; }
+@media (min-width: 900px) and (min-height: 521px) {
+  .workspace { gap: 0; }
+  .pane-side { width: var(--side-w, clamp(340px, 38vw, 580px)); max-width: calc(100% - 260px); flex: none; }
+  .code-split { display: grid; place-items: center; width: 16px; flex: none; cursor: col-resize; touch-action: none; user-select: none; }
+  .code-split span { width: 6px; height: 64px; border-radius: 3px; background: #c9cbe6; }
+  .code-split:hover span, .code-split:active span { background: var(--primary); }
+}
+.stage-undo { display: flex; gap: 4px; }
+.stage-undo button { width: 40px; height: 38px; border-radius: 10px; border: 2px solid var(--line); background: #fff; font-size: 18px; font-weight: 900; }
+.stage-undo button:disabled { opacity: .35; }
+.stage-undo button:active:not(:disabled) { background: var(--bg); }

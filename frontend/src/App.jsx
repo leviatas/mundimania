@@ -16,9 +16,9 @@ import { helpBus } from './blocks/docs.js';
 import { generateCode } from './blocks/setup.js';
 import { registry } from './blocks/registry.js';
 import {
-  newProject, newSprite, uid, loadLocal, saveLocal, saveRemote, loadRemote, isOwned, countPlay, getAuthor, setAuthor,
+  newProject, newSprite, uid, loadLocal, saveLocal, saveRemote, loadRemote, isOwned, claimKey, countPlay, getAuthor, setAuthor,
   projectMode, getModePref, setModePref,
-  levelView, levelWrite, toLevels, fromLevels, copyLevel, levelCount, MAX_LEVELS,
+  levelView, levelWrite, toLevels, fromLevels, copyLevel, levelCount, MAX_LEVELS, sceneSig, keepCurrentBlocks,
 } from './project.js';
 
 // Mismo criterio que el CSS: celular, tablet vertical o teléfono acostado.
@@ -31,8 +31,8 @@ const LS_CLIP = 'mundimania:clipboard';
 const readClip = () => { try { return JSON.parse(localStorage.getItem(LS_CLIP)); } catch { return null; } };
 
 function parseHash() {
-  const m = location.hash.match(/^#\/(p|play)\/([A-Za-z0-9_-]{4,20})/);
-  return m ? { mode: m[1], id: m[2] } : null;
+  const m = location.hash.match(/^#\/(p|play)\/([A-Za-z0-9_-]{4,20})(?:\?llave=([A-Za-z0-9_-]{16,64}))?/);
+  return m ? { mode: m[1], id: m[2], key: m[3] || null } : null;
 }
 
 export default function App() {
@@ -56,6 +56,27 @@ export default function App() {
     return v >= 0.35 && v <= 1 ? v : 1;
   });
   const sideRef = useRef(null);
+  // ancho del costado (escenario + objetos): se agranda corriendo la barrita hacia la izquierda
+  const [sideW, setSideW] = useState(() => {
+    const v = Number(localStorage.getItem('mundimania:sideW'));
+    return v >= 300 ? v : null; // null: el ancho de siempre
+  });
+  useEffect(() => {
+    if (sideW) localStorage.setItem('mundimania:sideW', String(Math.round(sideW)));
+    else localStorage.removeItem('mundimania:sideW');
+  }, [sideW]);
+  const dragSide = (e) => {
+    const side = sideRef.current, main = side?.parentElement;
+    if (!side) return;
+    e.preventDefault();
+    const x0 = e.clientX, w0 = side.getBoundingClientRect().width;
+    const max = () => main.clientWidth - 260; // que siempre quede lugar para los bloques
+    const move = (ev) => setSideW(Math.min(max(), Math.max(300, w0 - (ev.clientX - x0))));
+    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  };
   useEffect(() => { localStorage.setItem('mundimania:stageScale', String(stageScale)); }, [stageScale]);
   const dragSplit = (e) => {
     const side = sideRef.current, box = side?.querySelector('.stage-box');
@@ -97,9 +118,26 @@ export default function App() {
 
   const levelRef = useRef(level);
 
+  // ---------- deshacer / rehacer del escenario (los bloques tienen su propio deshacer) ----------
+  const hist = useRef({ past: [], future: [], last: 0, skip: false });
+  const [, setHistV] = useState(0);
+
   /** Cambia el proyecto de forma síncrona (projectRef queda al día enseguida). */
   const commit = useCallback((fn) => {
-    const next = fn(projectRef.current);
+    const prev = projectRef.current;
+    const next = fn(prev);
+    const h = hist.current;
+    if (!h.skip && next !== prev && sceneSig(prev) !== sceneSig(next)) {
+      // cambios seguidos (por ejemplo, escribir un nombre letra por letra) se deshacen juntos
+      const now = Date.now();
+      if (now - h.last > 700 || !h.past.length) {
+        h.past.push(prev);
+        if (h.past.length > 60) h.past.shift();
+      }
+      h.last = now;
+      h.future = [];
+      setHistV((v) => v + 1);
+    }
     projectRef.current = next;
     setProject(next);
   }, []);
@@ -112,12 +150,12 @@ export default function App() {
   // el nivel que se está armando, visto como un proyecto de un solo nivel
   const scene = levelView(project, level);
 
-  const notify = useCallback((msg, kind = 'info') => {
-    setToast({ msg, kind, id: uid() });
+  const notify = useCallback((msg, kind = 'info', ms = 3500) => {
+    setToast({ msg, kind, ms, id: uid() });
   }, []);
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(null), 3500);
+    const t = setTimeout(() => setToast(null), toast.ms || 3500);
     return () => clearTimeout(t);
   }, [toast]);
 
@@ -129,6 +167,8 @@ export default function App() {
     engineRef.current?.stop();
     const copy = structuredClone(p);
     copy.variables ||= [];
+    hist.current = { past: [], future: [], last: 0, skip: false };
+    setHistV((v) => v + 1);
     projectRef.current = copy;
     setProject(copy);
     setServerId(sid);
@@ -141,10 +181,18 @@ export default function App() {
   // abrir proyecto desde el enlace
   useEffect(() => {
     if (!route) return;
-    loadRemote(route.id)
-      .then((r) => {
-        replaceProject({ ...r.data, title: r.title, author: r.author }, isOwned(r.id) ? r.id : null);
-        if (!playMode) history.replaceState(null, '', isOwned(r.id) ? `#/p/${r.id}` : '#/');
+    // un enlace con llave (lo da el creador) le da permiso de editar a este dispositivo
+    const claim = route.key && !playMode && !isOwned(route.id)
+      ? claimKey(route.id, route.key).catch(() => false) : Promise.resolve(null);
+    Promise.all([loadRemote(route.id), claim])
+      .then(([r, claimed]) => {
+        const mine = isOwned(r.id);
+        if (playMode) { replaceProject({ ...r.data, title: r.title, author: r.author }, mine ? r.id : null); return; }
+        replaceProject({ ...r.data, title: mine ? r.title : `${r.title} (remix)`, author: mine ? r.author : getAuthor() }, mine ? r.id : null);
+        history.replaceState(null, '', mine ? `#/p/${r.id}` : '#/');
+        if (claimed === true) notify('🔑 Listo: desde este dispositivo ya podés cambiar este proyecto y guardarlo.', 'info', 6000);
+        else if (claimed === false) notify('🔒 Esa llave no sirve. Podés hacer tu propia versión: al guardar se hace una copia tuya.', 'error', 8000);
+        else if (!mine) notify(`🔒 Este proyecto es de ${r.author || 'otra persona'}. Podés probarlo y cambiarlo, pero al guardar se hace una copia tuya: el original no cambia.`, 'info', 8000);
       })
       .catch(() => notify('No encontramos ese proyecto 😢', 'error'))
       .finally(() => setLoading(false));
@@ -187,6 +235,27 @@ export default function App() {
     editorRef.current?.flush();
     return projectRef.current;
   }, []);
+
+  /** Vuelve el escenario a como estaba (from: 'past' deshace, 'future' rehace). */
+  const travel = (from) => {
+    const h = hist.current, src = h[from], dst = from === 'past' ? h.future : h.past;
+    if (!src.length || running) return;
+    const cur = latestProject();
+    const snap = src.pop();
+    dst.push(cur);
+    h.last = 0;
+    h.skip = true;
+    commit(() => keepCurrentBlocks(snap, cur));
+    h.skip = false;
+    setHistV((v) => v + 1);
+    const p = projectRef.current, n = levelCount(p);
+    const lv = Math.min(levelRef.current, n - 1);
+    if (lv !== levelRef.current) { levelRef.current = lv; setLevel(lv); }
+    const sprites = levelView(p, lv).sprites;
+    setSelectedId((id) => (sprites.some((x) => x.id === id) ? id : sprites[0]?.id));
+  };
+  const undoScene = () => travel('past');
+  const redoScene = () => travel('future');
 
   const updateSprite = useCallback((id, patch) => {
     commitLevel((p) => ({ ...p, sprites: p.sprites.map((s) => (s.id === id ? { ...s, ...patch } : s)) }));
@@ -250,7 +319,7 @@ export default function App() {
 
   const deleteSprite = (id) => {
     const s = scene.sprites.find((x) => x.id === id);
-    if (!window.confirm(`¿Borrar a ${s?.name}? Se pierden sus bloques.`)) return;
+    if (!window.confirm(`¿Borrar a ${s?.name} con sus bloques?\n(Si te arrepentís, lo recuperás con ↶ arriba del escenario.)`)) return;
     const sprites = levelView(latestProject(), levelRef.current).sprites.filter((x) => x.id !== id);
     commitLevel((p) => ({ ...p, sprites }));
     setSelectedId(sprites[0]?.id);
@@ -471,9 +540,15 @@ export default function App() {
             onKit={(genre, what) => setKit({ genre, tab: what === 'start' ? 'start' : 'pieces' })} />
         </section>
 
-        <section className="pane pane-side" ref={sideRef} style={{ '--stage-scale': stageScale }}>
+        <div className="code-split" role="separator" aria-orientation="vertical" onPointerDown={dragSide}
+          onDoubleClick={() => setSideW(null)}
+          title="Arrastrá para darle más lugar a los bloques o al escenario (doble toque: como estaba)">
+          <span />
+        </div>
+        <section className="pane pane-side" ref={sideRef} style={{ '--stage-scale': stageScale, ...(sideW ? { '--side-w': `${sideW}px` } : {}) }}>
           <div className="pane-stage">
             <Stage engineRef={engineRef} project={project} level={level} selectedId={selected?.id} running={running} onRun={run} onStop={stop}
+              onUndo={undoScene} onRedo={redoScene} canUndo={hist.current.past.length > 0} canRedo={hist.current.future.length > 0}
               callbacks={stageCallbacks} full={full} setFull={setFull} />
           </div>
           <div className="side-split" role="separator" aria-orientation="horizontal" onPointerDown={dragSplit}

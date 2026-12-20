@@ -192,6 +192,13 @@ async function handle(req, res) {
     return send(res, 200, { ok: true });
   }
 
+  // ¿esta llave sirve para editar el proyecto? (para el enlace con permiso que da el creador)
+  if (id && action === 'check' && req.method === 'POST') {
+    const st = checkToken(id, req);
+    if (st === 'not_found') return send(res, 404, { error: st });
+    return send(res, 200, { ok: st === 'ok' });
+  }
+
   if (id && action === 'like' && req.method === 'POST') {
     const key = `${clientIp(req)}:${id}`;
     const last = likedRecently.get(key);

@@ -63,6 +63,8 @@ export const DOCS = {
   ct_forever: { d: 'Repite lo que tiene adentro para siempre (hasta que toques ■). Es el corazón de casi todos los juegos.', ej: 'Adentro: "si ¿tocando Gato? entonces …" para revisar choques todo el tiempo.' },
   ct_repeat: { d: 'Repite lo que tiene adentro esa cantidad de veces.', ej: '"repetir 4 veces: mover 100 pasos, girar 90" dibuja un cuadrado.' },
   ct_repeat_until: { d: 'Repite lo de adentro hasta que se cumpla la condición.' },
+  ct_for: { d: 'Repite los bloques de adentro contando: la variable vale primero el número de “desde”, después uno más… hasta llegar a “hasta”. Es el “para” (for) de la programación.', ej: '"contar con número desde 1 hasta 5" → "decir número durante 1 seg" dice 1, 2, 3, 4, 5.' },
+  ct_while: { d: 'Repite los bloques de adentro mientras la condición sea verdadera. Cuando deja de serlo, sigue con lo que está abajo. Es el “mientras” (while) de la programación.', ej: '"repetir mientras ¿tecla espacio presionada?" → "girar 10 grados".' },
   ct_if: { d: 'Hace lo de adentro solo si la condición es verdadera.', ej: '"si ¿tecla espacio presionada? entonces saltar".' },
   ct_if_else: { d: 'Si la condición es verdadera hace lo de arriba; si no, lo de abajo.' },
   ct_wait_until: { d: 'Se queda esperando hasta que la condición sea verdadera.' },

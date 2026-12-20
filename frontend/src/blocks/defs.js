@@ -156,6 +156,16 @@ export const BLOCKS = [
     gen: (b, g) => `while (true) {\n${body(b, g)}${loopTail}}\n` },
   { type: 'ct_repeat', cat: 'control', kind: 'stmt', msg: 'repetir %1 veces %2 %3', args: [N('TIMES', 10), { type: 'input_dummy' }, STMT()],
     gen: (b, g) => `for (let __i = ${num(b, g, 'TIMES')}; __i > 0; __i--) {\n${body(b, g)}${loopTail}}\n` },
+  { type: 'ct_for', cat: 'control', kind: 'stmt', msg: 'contar con %1 desde %2 hasta %3 %4 %5',
+    args: [{ type: 'field_variable', name: 'VAR', variable: 'número' }, N('FROM', 1), N('TO', 10), { type: 'input_dummy' }, STMT()],
+    gen: (b, g) => {
+      const k = JSON.stringify(b.getField('VAR').getText());
+      // cuenta para arriba o para abajo, de a 1 (como "para" / for)
+      return `{\nconst __a = Math.round(${num(b, g, 'FROM')}), __b = Math.round(${num(b, g, 'TO')}), __d = __a <= __b ? 1 : -1;\n`
+        + `for (let __n = __a; __d > 0 ? __n <= __b : __n >= __b; __n += __d) {\nV[${k}] = __n;\n${body(b, g)}${loopTail}}\n}\n`;
+    } },
+  { type: 'ct_while', cat: 'control', kind: 'stmt', msg: 'repetir mientras %1 %2 %3', args: [BOOL('COND'), { type: 'input_dummy' }, STMT()],
+    gen: (b, g) => `while (${bool(b, g, 'COND')}) {\n${body(b, g)}${loopTail}}\n` },
   { type: 'ct_repeat_until', cat: 'control', kind: 'stmt', msg: 'repetir hasta que %1 %2 %3', args: [BOOL('COND'), { type: 'input_dummy' }, STMT()],
     gen: (b, g) => `while (!(${bool(b, g, 'COND')})) {\n${body(b, g)}${loopTail}}\n` },
   { type: 'ct_if', cat: 'control', kind: 'stmt', msg: 'si %1 entonces %2 %3', args: [BOOL('COND'), { type: 'input_dummy' }, STMT()],

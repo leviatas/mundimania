@@ -10,6 +10,7 @@ export default function Stage({ engineRef, project, level = 0, selectedId, runni
   const [ask, setAsk] = useState(null); // {q, resolve}
   const [answer, setAnswer] = useState('');
   const [zoom, setZoom] = useState(1);
+  const [intro, setIntro] = useState(null); // {text, lines}: cómo se juega, con el juego en pausa
   const cbRef = useRef(callbacks);
   cbRef.current = callbacks;
 
@@ -21,6 +22,7 @@ export default function Stage({ engineRef, project, level = 0, selectedId, runni
       onSelect: (id) => cbRef.current.onSelect?.(id),
       onControls: (m) => setControls(m),
       onZoom: (z) => setZoom(z),
+      onIntro: (v) => setIntro(v),
       onAsk: (q) => new Promise((resolve) => { setAnswer(''); setAsk({ q, resolve }); }),
     });
     engineRef.current = eng;
@@ -31,7 +33,7 @@ export default function Stage({ engineRef, project, level = 0, selectedId, runni
   useEffect(() => { engineRef.current?.setProject(project, level); }, [project, level, engineRef]);
   useEffect(() => { if (engineRef.current) engineRef.current.selectedId = selectedId; }, [selectedId, engineRef]);
   useEffect(() => { if (engineRef.current) engineRef.current.editable = editable; }, [editable, engineRef]);
-  useEffect(() => { if (!running) setAsk(null); }, [running]);
+  useEffect(() => { if (!running) { setAsk(null); setIntro(null); } }, [running]);
 
   // En computadora se juega con el teclado: los botones táctiles solo aparecen en pantallas táctiles.
   const effective = !isTouch ? 'none' : controls === 'auto' ? 'pad' : controls;
@@ -81,6 +83,21 @@ export default function Stage({ engineRef, project, level = 0, selectedId, runni
           <button className="stage-zoom" onClick={() => engineRef.current?.resetZoom()} title="Volver al tamaño normal">
             🔍 {Math.round(zoom * 100)}%
           </button>
+        )}
+        {intro && running && (
+          <div className="intro-box" role="dialog" aria-label="Cómo se juega">
+            <div className="intro-card">
+              {intro.text && <p className="intro-text">{intro.text}</p>}
+              {intro.lines.length > 0 && (
+                <ul className="intro-lines">
+                  {intro.lines.map((l, i) => (
+                    <li key={i}><span className="intro-who">{l.costume?.startsWith('#') ? '🎮' : l.costume} {l.who}</span> {l.help}</li>
+                  ))}
+                </ul>
+              )}
+              <button className="intro-go" autoFocus onClick={() => engineRef.current?.beginPlay()}>¡A jugar! ▶</button>
+            </div>
+          </div>
         )}
         {ask && (
           <form className="ask-box" onSubmit={submitAsk}>

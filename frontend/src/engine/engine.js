@@ -288,6 +288,7 @@ export class Engine {
     this.hud = { score: false, lives: false, level: false };
     this.banner = null; this.flashColor = null; this.flashUntil = 0;
     this.shakeMag = 0;
+    this.endIntro();
     this.cam = { x: 0, y: 0 }; this.followed = null;
     this.applyWorld();
     this.timerStart = performance.now();
@@ -432,6 +433,7 @@ export class Engine {
     this.stopThreads();
     this.running = false;
     this.halted = true;
+    this.endIntro();
     this.cb.onRunChange?.(false);
     this.cb.onZoom?.(1); // la vista quedó como en el juego
   }
@@ -527,8 +529,37 @@ export class Engine {
     return o ? { x: o.x, y: o.y } : null;
   }
 
+  // ---------- explicación antes de empezar ----------
+  /** Pone el juego en pausa y muestra cómo se juega, hasta que toquen "¡A jugar!". */
+  showIntro(text) {
+    if (!this.running) return;
+    this.intro = { text: String(text ?? '').slice(0, 300), shown: false };
+  }
+  /** Qué teclas usa cada personaje que maneja alguien (lo anotan las tarjetas de jugador). */
+  introLines() {
+    return this.sprites
+      .filter((s) => s.help && s.visible && !s.deleted && !s.isClone)
+      .map((s) => ({ who: s.name, costume: s.costumes[s.costume], help: s.help }));
+  }
+  /** Sale de la pausa del principio: recién ahí arranca el juego (y el tiempo). */
+  beginPlay() {
+    if (!this.intro) return;
+    this.endIntro();
+    this.timerStart = performance.now();
+  }
+  endIntro() {
+    if (!this.intro) return;
+    this.intro = null;
+    this.cb?.onIntro?.(null);
+  }
+
   // ---------- entrada ----------
   setKey(key, down) {
+    // con la explicación en pantalla el juego está en pausa: ESPACIO o ENTER arrancan, el resto no cuenta
+    if (this.intro && this.running) {
+      if (down && (key === 'space' || key === 'enter')) this.beginPlay();
+      if (down) return;
+    }
     if (down) {
       if (this.keys.has(key)) return;
       this.keys.add(key);
@@ -779,6 +810,7 @@ export class Engine {
       lose: () => { E.banner = { text: '💀 FIN DEL JUEGO', color: '#ff6b6b', until: Infinity }; playSound('perder'); E.halt(); },
       setControls: (m) => { E.controls = m; E.cb.onControls?.(m); },
       ez: createEasy(E, STOP),
+      intro: (t) => E.showIntro(t),
       banner: (t, secs) => { E.banner = { text: fmt(t), color: '#fff', until: performance.now() + secs * 1000 }; },
     };
     return this._api;
@@ -791,6 +823,14 @@ export class Engine {
   // ---------- bucle principal ----------
   tick = () => {
     this._raf = requestAnimationFrame(this.tick);
+    if (this.running && this.intro) {
+      // en pausa: se dibuja todo quieto y no avanza ningún programa
+      if (!this.intro.shown) { this.intro.shown = true; this.cb.onIntro?.({ text: this.intro.text, lines: this.introLines() }); }
+      for (const sp of this.sprites) sp.stepAnim(false);
+      this.updateCamera();
+      this.render();
+      return;
+    }
     if (this.running && this.pendingLevel !== null) {
       const i = this.pendingLevel;
       this.pendingLevel = null;

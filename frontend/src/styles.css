@@ -119,6 +119,13 @@ input { font: inherit; color: inherit; }
 .ask-box { position: absolute; left: 10px; right: 10px; bottom: 10px; display: flex; gap: 6px; background: #fff; border-radius: 14px; padding: 6px; box-shadow: 0 4px 18px rgba(0,0,0,.25); }
 .ask-box input { flex: 1; border: 2px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 16px; min-width: 0; }
 .ask-box button { width: 48px; border: 0; border-radius: 10px; background: var(--go); color: #fff; font-size: 20px; }
+.intro-box { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(20,20,50,.45); padding: 12px; z-index: 5; }
+.intro-card { background: #fff; border-radius: 18px; padding: 16px 18px; max-width: 420px; width: 100%; max-height: 100%; overflow: auto; box-shadow: 0 8px 30px rgba(0,0,0,.3); text-align: center; }
+.intro-text { margin: 0 0 10px; font-size: 18px; font-weight: 800; }
+.intro-lines { list-style: none; margin: 0 0 12px; padding: 0; text-align: left; font-size: 14px; display: grid; gap: 6px; }
+.intro-lines li { background: #f4f2ff; border-radius: 10px; padding: 6px 10px; }
+.intro-who { font-weight: 800; margin-right: 4px; }
+.intro-go { border: 0; border-radius: 14px; background: var(--go); color: #fff; font-size: 20px; font-weight: 900; padding: 10px 22px; cursor: pointer; }
 
 /* ---------- controles táctiles ---------- */
 .touch-controls {
@@ -586,4 +593,14 @@ button.card .card-title { padding-bottom: 10px; }
   .kit-pieces { grid-template-columns: 1fr 1fr; gap: 8px; }
   .kit-piece { grid-template-columns: 44px 1fr; padding: 8px; }
   .kit-piece-icon.costume-icon { width: 44px !important; height: 44px !important; }
+}
+
+/* ---------- barrita entre el escenario y los objetos (computadora y tablet) ---------- */
+.side-split { display: none; }
+@media (min-width: 900px) and (min-height: 521px) {
+  .pane-side { gap: 0; }
+  .pane-side .stage-wrap:not(.is-full) .stage-box { width: calc(var(--stage-scale, 1) * 100%); margin: 0 auto; }
+  .side-split { display: grid; place-items: center; height: 22px; flex: none; cursor: row-resize; touch-action: none; user-select: none; }
+  .side-split span { width: 64px; height: 6px; border-radius: 3px; background: #c9cbe6; }
+  .side-split:hover span, .side-split:active span { background: var(--primary); }
 }

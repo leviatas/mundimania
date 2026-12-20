@@ -50,6 +50,27 @@ export default function App() {
   const [modal, setModal] = useState(null);
   const [toast, setToast] = useState(null);
   const [full, setFull] = useState(playMode);
+  // qué tan ancho se ve el escenario al lado de los objetos (lo elige cada uno arrastrando la barrita)
+  const [stageScale, setStageScale] = useState(() => {
+    const v = Number(localStorage.getItem('mundimania:stageScale'));
+    return v >= 0.35 && v <= 1 ? v : 1;
+  });
+  const sideRef = useRef(null);
+  useEffect(() => { localStorage.setItem('mundimania:stageScale', String(stageScale)); }, [stageScale]);
+  const dragSplit = (e) => {
+    const side = sideRef.current, box = side?.querySelector('.stage-box');
+    if (!box) return;
+    e.preventDefault();
+    const y0 = e.clientY, h0 = box.getBoundingClientRect().height, wMax = side.querySelector('.pane-stage').clientWidth - 16;
+    const move = (ev) => {
+      const h = Math.max(60, h0 + ev.clientY - y0);
+      setStageScale(Math.min(1, Math.max(0.35, (h * 4) / 3 / wMax)));
+    };
+    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  };
   const [loading, setLoading] = useState(!!route);
   const [whoOpen, setWhoOpen] = useState(false);
   const [clip, setClip] = useState(readClip);
@@ -450,10 +471,15 @@ export default function App() {
             onKit={(genre, what) => setKit({ genre, tab: what === 'start' ? 'start' : 'pieces' })} />
         </section>
 
-        <section className="pane pane-side">
+        <section className="pane pane-side" ref={sideRef} style={{ '--stage-scale': stageScale }}>
           <div className="pane-stage">
             <Stage engineRef={engineRef} project={project} level={level} selectedId={selected?.id} running={running} onRun={run} onStop={stop}
               callbacks={stageCallbacks} full={full} setFull={setFull} />
+          </div>
+          <div className="side-split" role="separator" aria-orientation="horizontal" onPointerDown={dragSplit}
+            onDoubleClick={() => setStageScale((v) => (v < 0.99 ? 1 : 0.55))}
+            title="Arrastrá para achicar o agrandar el escenario (doble toque: cambia de golpe)">
+            <span />
           </div>
           <div className="pane-sprites">
             <SpritePanel

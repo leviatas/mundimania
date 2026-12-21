@@ -33,6 +33,14 @@ docker info >/dev/null 2>&1 || DOCKER="sudo docker"
 # 2) Código
 if [ -d "$APP_DIR/.git" ]; then
   say "Actualizando código en $APP_DIR"
+  # cambios hechos a mano en la Raspberry: se guardan aparte (no se pierden) para poder actualizar
+  if [ -n "$(git -C "$APP_DIR" status --porcelain --untracked-files=no)" ]; then
+    say "Hay archivos cambiados a mano en $APP_DIR: los guardo aparte con git stash"
+    git -C "$APP_DIR" status --short --untracked-files=no
+    git -C "$APP_DIR" stash push -m "deploy $(date '+%F %T'): cambios locales guardados"
+    echo "  Para verlos:     git -C $APP_DIR stash show -p stash@{0}"
+    echo "  Para recuperarlos: git -C $APP_DIR stash pop"
+  fi
   git -C "$APP_DIR" fetch origin "$BRANCH"
   git -C "$APP_DIR" checkout "$BRANCH"
   git -C "$APP_DIR" pull --ff-only origin "$BRANCH"

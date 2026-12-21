@@ -177,9 +177,10 @@ function brickBlock(c, f, W, H) {
   rr(c, x, y, W, H, f * 0.06);
   c.fillStyle = '#cfc2b0'; c.fill();
   c.save(); c.clip();
-  const rows = 4, bh = H / rows, bw = W / 2;
+  const rows = Math.max(1, Math.round(H / (f * 0.25))), bh = H / rows;
+  const cols = Math.max(1, Math.round(W / (f * 0.5))), bw = W / cols;
   for (let r = 0; r < rows; r++) {
-    for (let k = -1; k < 3; k++) {
+    for (let k = -1; k <= cols; k++) {
       const bx = x + k * bw + (r % 2 ? bw / 2 : 0), by = y + r * bh;
       rr(c, bx + f * 0.025, by + f * 0.025, bw - f * 0.05, bh - f * 0.05, f * 0.03);
       c.fillStyle = lin(c, 0, by, 0, by + bh, ['#e2724f', '#c4512f', '#9e3b20']);
@@ -509,6 +510,17 @@ export const ART = {
 
 const FLAT = new Set(['piso', 'suelo', 'piedra', 'hielo', 'madera', 'ladrillo', 'pared', 'caja', 'lava', 'agua', 'pinchos', 'trampolin', 'bandera', 'cofre', 'arbol']);
 
+/**
+ * Piezas que se pueden estirar en el escenario: 'w' solo a lo largo, 'wh' a lo largo y a lo alto.
+ * El objeto guarda cuánto está estirada en sw (largo) y sh (alto): 1 = como viene.
+ */
+const STRETCH = {
+  piso: 'wh', suelo: 'wh', piedra: 'wh', hielo: 'wh', madera: 'w', nube: 'w',
+  ladrillo: 'wh', pared: 'wh', lava: 'wh', agua: 'wh', pinchos: 'w',
+};
+export const stretchOf = (costume) => (typeof costume === 'string' && costume[0] === '#' && STRETCH[costume.slice(1)]) || '';
+export const STRETCH_LIMITS = { w: [0.3, 12], h: [0.4, 8] };
+
 /** Devuelve la pieza si el disfraz es un dibujo ("#piso"), o null si es un emoji. */
 export function artOf(costume) {
   if (typeof costume !== 'string' || costume[0] !== '#') return null;
@@ -518,10 +530,13 @@ export const isArt = (costume) => !!artOf(costume);
 export const ART_KEYS = Object.keys(ART).map((k) => '#' + k);
 
 /** Dibuja la pieza centrada en (0, 0) del contexto. f = tamaño del objeto en píxeles. */
-export function drawArt(c, costume, f, t = performance.now() / 1000, maxW = Infinity) {
+export function drawArt(c, costume, f, t = performance.now() / 1000, maxW = Infinity, sw = 1, sh = 1) {
   const a = artOf(costume);
   if (!a) return false;
-  const W = Math.min(a.w, maxW) * f, H = a.h * f;
+  const st = stretchOf(costume);
+  if (!st.includes('w')) sw = 1;
+  if (!st.includes('h')) sh = 1;
+  const W = Math.min(a.w * sw, maxW) * f, H = a.h * sh * f;
   c.save();
   if (FLAT.has(costume.slice(1))) groundShadow(c, W * 1.05, H / 2 + f * 0.04);
   c.lineJoin = 'round';

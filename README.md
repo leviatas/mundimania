@@ -23,6 +23,8 @@ superpoderes, pensada para usarse cómodamente en **tablet y celular**.
   - **Piezas dibujadas con Canvas** (disfraces que empiezan con `#`, en la pestaña "Dibujos"): pisos de pasto,
     piedra y madera, nubes, ladrillos, paredes de laberinto, cajas, lava y agua animadas, pinchos, trampolín,
     monedas que giran, gemas, corazones, bandera de meta, cofre, portal, diana, bomba y árbol.
+  **Pisos estirables**: al elegir un piso, pared, lava, agua o pinchos en el escenario aparecen manijas para
+  estirarlo a lo largo (y a lo alto, en los que se puede); también con “largo %” y “alto %” en el panel del objeto.
   Trae 5 juegos de ejemplo armados solo con súper bloques. En modo Pro los súper bloques siguen disponibles en la última categoría
   y los dos tipos de bloques se pueden mezclar.
 - **Eventos potentes**: al chocar con otro objeto, al tocar un objeto, al tocar el escenario, mensajes, clones.

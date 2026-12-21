@@ -208,7 +208,12 @@ export function createEasy(E, STOP) {
         s.setPos(s.home.x, s.home.y); s.vx = 0; s.vy = 0;
         return blink(s, 0.6);
       case 'win': E.explode(s, '🌟', 18); api().win(); return;
-      case 'next': E.explode(s, '🌟', 18); api().nextLevel(); return;
+      case 'next': {
+        // la puerta se abre, el personaje entra y se cierra (si el que tiene la tarjeta es el personaje, la puerta es el otro)
+        const [door, who] = other && s.physics && !other.physics ? [other, s] : [s, other];
+        api().nextLevel(door, who);
+        return;
+      }
       case 'lose': api().lose(); return;
       case 'hello': playSound('pop'); await s.sayFor('¡Hola!', 1.5); return;
       case 'superjump':

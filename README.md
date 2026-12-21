@@ -29,12 +29,16 @@ superpoderes, pensada para usarse cómodamente en **tablet y celular**.
 - **Niveles 🏁**: en Objetos → Niveles se agregan niveles (cada uno es una copia editable del anterior, con sus
   objetos, fondo y tamaño). Se pasa al siguiente con el bloque “pasar al siguiente nivel”, o en el modo Fácil con la
   🚪 Puerta o la tarjeta “➡️ se pasa al siguiente nivel”; los puntos y las vidas se conservan y después del último se gana.
+  Al llegar a la puerta se ve la animación: la puerta se abre, el personaje entra, se cierra y un círculo cierra la
+  pantalla sobre la puerta y se vuelve a abrir en el nivel nuevo.
 - **Sensores extra**: inclinación del dispositivo (tablet/celu), dedo/mouse, cronómetro, preguntar y responder.
 - **Sonidos sintetizados** (sin archivos): pop, moneda, salto, láser, explosión, notas musicales y voz en voz alta.
 - **Objetos con emojis**: cientos de personajes listos, con varios disfraces.
 - **Pensado para pantallas táctiles**: pestañas Bloques / Escenario / Objetos en celular, botones grandes,
   cruceta + botones A/B en pantalla al jugar, pantalla completa.
 - **Versión a la vista**: arriba, al lado del logo, se ve la versión y el commit publicado (al pasar el mouse, la fecha en que se armó).
+- **Paneles a gusto** (computadora y tablet): el botón ⇄ de la barra de bloques intercambia los bloques con el panel de
+  objetos (objetos a la izquierda; escenario y bloques a la derecha). Se guarda.
 - **Guardar y compartir**: guardado automático en el dispositivo, guardado en la nube, enlace para **jugar** y enlace
   para **ver los bloques** (remix), galería de la comunidad con ❤️ y contador de partidas.
 - **5 ejemplos** para arrancar: ¡Hola Mundi!, Atrapa estrellas, Saltarín (plataformas), Fiesta de globos (clones), Arte arcoíris.

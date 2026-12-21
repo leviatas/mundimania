@@ -38,6 +38,11 @@ input { font: inherit; color: inherit; }
 .brand { display: flex; align-items: center; gap: 6px; font-weight: 900; font-size: 22px; letter-spacing: -.5px; white-space: nowrap; }
 .brand-logo { font-size: 28px; filter: drop-shadow(0 2px 0 rgba(0,0,0,.2)); }
 .brand-name b { color: var(--accent); }
+.brand-version {
+  align-self: center; font-size: 11px; font-weight: 800; letter-spacing: 0; padding: 2px 7px; border-radius: 8px;
+  background: rgba(0,0,0,.2); color: rgba(255,255,255,.9); font-variant-numeric: tabular-nums; cursor: default;
+}
+.help-version { margin: 4px 0 0; text-align: center; font-size: 12px; font-weight: 700; color: #8a8aa8; }
 /* selector Fácil / Pro */
 .mode-switch {
   flex: none; display: flex; padding: 3px; gap: 2px; border-radius: 14px; background: rgba(0,0,0,.18);
@@ -271,6 +276,7 @@ button.card .card-title { padding-bottom: 10px; }
 @media (max-width: 899px), (max-height: 520px) {
   .topbar { height: 56px; gap: 6px; padding: 0 8px; }
   .brand-name { display: none; }
+  .brand-version { font-size: 10px; padding: 2px 5px; }
   .title-input { max-width: none; height: 38px; }
   .btn-top span { display: none; }
   .btn-top { padding: 0 10px; }

@@ -11,7 +11,10 @@ services:
       - mundimania-data:/data
 
   web:
-    build: ./frontend
+    build:
+      context: ./frontend
+      args:
+        APP_COMMIT: ${APP_COMMIT:-}
     restart: unless-stopped
     depends_on:
       - api

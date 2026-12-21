@@ -407,7 +407,7 @@ export const EASY_BLOCKS = [
     args: [D('KIND', [['💓 latir', 'pulse'], ['🎈 flotar', 'float'], ['🌀 girar', 'spin'], ['🎞️ cambiar de disfraz', 'costume'], ['🌈 colores', 'rainbow']])],
     gen: (b) => both(`E.ez.anim(s, ${fld(b, 'KIND')})`) },
   { type: 'ez_platform', cat: 'ez_moves', kind: 'card', msg: '🧱 soy un piso: se me puede pisar %1',
-    args: [D('MOVE', [['y no me muevo', 'fixed'], ['y me pueden empujar 📦', 'push'], ['y resbalo como hielo 🧊', 'ice']])],
+    args: [D('MOVE', [['y no me muevo', 'fixed'], ['y me pueden empujar o arrastrar 📦', 'push'], ['y resbalo como hielo 🧊', 'ice']])],
     gen: (b) => both(`E.ez.platform(s, ${fld(b, 'MOVE')})`) },
   { type: 'ez_wall', cat: 'ez_moves', kind: 'card', msg: '🧱 soy una pared: nadie me atraviesa',
     gen: () => both('E.ez.wall(s)') },

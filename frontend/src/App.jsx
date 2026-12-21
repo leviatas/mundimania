@@ -11,6 +11,7 @@ import HelpMenu from './components/HelpMenu.jsx';
 import KitPicker from './components/KitPicker.jsx';
 import CostumeIcon from './components/CostumeIcon.jsx';
 import { makePieceSprite, makeStarter } from './kits/genres.js';
+import { APP_VERSION_LABEL, APP_VERSION_TITLE } from './version.js';
 import { artOf } from './engine/art.js';
 import { helpBus } from './blocks/docs.js';
 import { generateCode } from './blocks/setup.js';
@@ -485,6 +486,7 @@ export default function App() {
         <div className="brand" title="Mundimanía">
           <span className="brand-logo">🧩</span>
           <span className="brand-name">Mundi<b>manía</b></span>
+          <span className="brand-version" title={APP_VERSION_TITLE}>{APP_VERSION_LABEL}</span>
         </div>
         <div className="mode-switch" role="group" aria-label="Modo del editor">
           <button className={mode === 'facil' ? 'is-sel' : ''} aria-pressed={mode === 'facil'} onClick={() => setMode('facil')}

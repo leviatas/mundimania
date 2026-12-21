@@ -1,5 +1,6 @@
 import Modal from './Modal.jsx';
 import VoiceButton from './VoiceButton.jsx';
+import { APP_VERSION_TITLE } from '../version.js';
 
 /**
  * Centro de ayuda (botón ❓). La primera vez que alguien entra se muestra como bienvenida.
@@ -29,6 +30,7 @@ export default function HelpMenu({ welcome, onPick, onClose }) {
           <span><b>Manual de bloques</b><small>Qué hace cada bloque, con ejemplos y un buscador.</small></span>
         </button>
         {welcome && <button className="btn-ghost help-later" onClick={onClose}>Ahora no, quiero explorar solo</button>}
+        <p className="help-version">{APP_VERSION_TITLE}</p>
       </div>
     </Modal>
   );

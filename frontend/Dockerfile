@@ -3,6 +3,9 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
+# commit que se muestra junto a la versión (lo pasa docker compose)
+ARG APP_COMMIT=""
+ENV APP_COMMIT=$APP_COMMIT
 RUN npm run build
 
 FROM nginx:1.29-alpine

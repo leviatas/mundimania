@@ -34,6 +34,7 @@ superpoderes, pensada para usarse cómodamente en **tablet y celular**.
 - **Objetos con emojis**: cientos de personajes listos, con varios disfraces.
 - **Pensado para pantallas táctiles**: pestañas Bloques / Escenario / Objetos en celular, botones grandes,
   cruceta + botones A/B en pantalla al jugar, pantalla completa.
+- **Versión a la vista**: arriba, al lado del logo, se ve la versión y el commit publicado (al pasar el mouse, la fecha en que se armó).
 - **Guardar y compartir**: guardado automático en el dispositivo, guardado en la nube, enlace para **jugar** y enlace
   para **ver los bloques** (remix), galería de la comunidad con ❤️ y contador de partidas.
 - **5 ejemplos** para arrancar: ¡Hola Mundi!, Atrapa estrellas, Saltarín (plataformas), Fiesta de globos (clones), Arte arcoíris.

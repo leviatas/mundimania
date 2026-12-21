@@ -603,6 +603,17 @@ export class Engine {
     const c = this.canvas;
     c.style.touchAction = 'none';
     let drag = null, pan = null, pinch = null;
+    let held = null; // caja empujable que se está arrastrando con el dedo o el mouse mientras se juega
+    const letGo = () => {
+      if (!held) return;
+      const s = held.s;
+      s._held = false;
+      held = null;
+      // si en el juego hay gravedad, la caja que soltaste se cae (como cuando la empujan)
+      if (this.running && !s.deleted && !s.physics && this.sprites.some((o) => o !== s && o.physics && o.gravity > 0)) {
+        s.enablePhysics(1); s.friction = 1;
+      }
+    };
     const touches = new Map(); // dedos apoyados: pointerId -> {x, y} en pantalla
     const frac = (x, y) => { const r = c.getBoundingClientRect(); return { fx: (x - r.left) / r.width, fy: (y - r.top) / r.height }; };
     const startPan = (x, y) => { pan = { cx: x, cy: y, x: this.editCam.x, y: this.editCam.y }; };
@@ -618,6 +629,13 @@ export class Engine {
       Object.assign(this.pointer, p, { down: true });
       if (this.running) {
         const s = this.spriteAt(p);
+        if (s?.pushable && !held) {
+          // las cajas empujables también se arrastran con el dedo
+          held = { s, id: ev.pointerId, dx: s.x - p.x, dy: s.y - p.y };
+          s._held = true; s.vx = 0; s.vy = 0;
+          c.setPointerCapture?.(ev.pointerId);
+          c.style.cursor = 'grabbing';
+        }
         if (s) this.fire('tap', () => true, s);
         else this.fire('stagetap');
         return;
@@ -642,6 +660,17 @@ export class Engine {
       if (touches.has(ev.pointerId)) touches.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
       const p = this.toStage(ev);
       this.pointer.x = p.x; this.pointer.y = p.y;
+      if (held) {
+        if (!this.running || held.s.deleted) { letGo(); c.style.cursor = ''; return; }
+        if (ev.pointerId === held.id) this.moveHeld(held.s, p.x + held.dx, p.y + held.dy);
+        return;
+      }
+      if (this.running) {
+        // manito sobre las cajas que se pueden arrastrar
+        const cur = this.spriteAt(p)?.pushable ? 'grab' : '';
+        if (c.style.cursor !== cur) c.style.cursor = cur;
+        return;
+      }
       if (pinch && touches.size >= 2) {
         const [a, b] = [...touches.values()];
         const m = frac((a.x + b.x) / 2, (a.y + b.y) / 2);
@@ -676,6 +705,7 @@ export class Engine {
     };
     this._onUp = (ev) => {
       if (!touches.delete(ev.pointerId)) return;
+      if (held && held.id === ev.pointerId) { letGo(); c.style.cursor = ''; }
       if (pinch) {
         if (touches.size < 2) {
           pinch = null;
@@ -881,6 +911,8 @@ export class Engine {
     // objetos sin física que tienen velocidad se mueven primero (así llevan a los que están arriba)
     for (const s of this.sprites) if (!s.physics && (s.vx || s.vy)) s.setPos(s.x + s.vx, s.y + s.vy);
     const solids = this.sprites.filter((s) => s.solid && s.visible && !s.deleted);
+    // las cajas que caen se apoyan también sobre los personajes (no los atraviesan)
+    const chars = this.sprites.filter((s) => s.physics && !s.solid && s.visible && !s.deleted && !s.isShot);
     // cuánto se movió cada plataforma desde el cuadro anterior (con velocidad, deslizar, ir a…)
     for (const p of solids) {
       const m = p._lastPhys;
@@ -889,6 +921,7 @@ export class Engine {
     }
     for (const s of this.sprites) {
       if (!s.physics || s.deleted) continue;
+      if (s._held) { s.vx = 0; s.vy = 0; s.onGround = false; continue; } // la tiene agarrada el dedo
       s._carry = null;
       s.onIce = false;
       const { hw, hh } = s.ext;
@@ -906,10 +939,10 @@ export class Engine {
       if (ny + hh >= w.maxY) { ny = w.maxY - hh; s.vy = -Math.abs(s.vy) * s.bounciness; }
       if (nx - hw <= w.minX) { nx = w.minX + hw; s.vx = Math.abs(s.vx) * s.bounciness; }
       if (nx + hw >= w.maxX) { nx = w.maxX - hw; s.vx = -Math.abs(s.vx) * s.bounciness; }
-      for (const p of solids) {
+      for (const p of s.pushable ? solids.concat(chars) : solids) {
         if (p === s) continue;
         const pb = p.bbox();
-        const mv = p.physics ? { x: 0, y: 0 } : p._moved;
+        const mv = p.physics || !p._moved ? { x: 0, y: 0 } : p._moved;
         // se compara con donde estaba la plataforma antes de moverse en este cuadro
         const overlapX = nx + hw * 0.7 > pb.l - mv.x && nx - hw * 0.7 < pb.r - mv.x;
         if (!overlapX) continue;
@@ -933,6 +966,31 @@ export class Engine {
       s.setPos(nx, ny);
     }
     for (const p of solids) p._lastPhys = { x: p.x, y: p.y, run: this.runId };
+  }
+
+  /**
+   * Lleva la caja que se arrastra hacia (tx, ty) de a pasitos, sin meterla en pisos, paredes,
+   * otras cajas ni personajes, y sin sacarla del mundo (lo que ya tocaba no la frena).
+   */
+  moveHeld(p, tx, ty) {
+    const { hw, hh } = p.ext, w = this.world, m = 3;
+    tx = clamp(tx, w.minX + hw, w.maxX - hw);
+    ty = clamp(ty, w.minY + hh, w.maxY - hh);
+    const others = this.sprites.filter((o) => o !== p && (o.solid || o.physics) && o.visible && !o.deleted && !o.isShot);
+    const at = (x, y) => ({ l: x - hw + m, r: x + hw - m, b: y - hh + m, t: y + hh - m });
+    const hit = (a, b) => a.l < b.r && a.r > b.l && a.b < b.t && a.t > b.b;
+    const fits = (x, y) => {
+      const now = at(p.x, p.y), next = at(x, y);
+      return !others.some((o) => { const b = o.bbox(); return hit(next, b) && !hit(now, b); });
+    };
+    for (let i = 0; i < 60; i++) {
+      const dx = clamp(tx - p.x, -6, 6), dy = clamp(ty - p.y, -6, 6);
+      let moved = false;
+      if (Math.abs(dx) >= 0.5 && fits(p.x + dx, p.y)) { p.setPos(p.x + dx, p.y); moved = true; }
+      if (Math.abs(dy) >= 0.5 && fits(p.x, p.y + dy)) { p.setPos(p.x, p.y + dy); moved = true; }
+      if (!moved) break;
+    }
+    p.vx = 0; p.vy = 0;
   }
 
   /** ¿Se puede correr la caja a x sin meterse en otro piso, pared o caja, ni salirse del mundo? */

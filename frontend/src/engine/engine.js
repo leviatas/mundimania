@@ -3,7 +3,7 @@ import { getBackground, isImageBg, W, H, EMOJI_FONT } from './backgrounds.js';
 import { bodyProfile, bodyExtents, drawBody } from './bodies.js';
 import { playSound, playNote, speak, setVolume, audioUnlock, stopSpeech } from './audio.js';
 import { createEasy } from './easy.js';
-import { artOf, drawArt } from './art.js';
+import { artOf, drawArt, stretchOf, STRETCH_LIMITS } from './art.js';
 
 const STOP = Object.freeze({ __stop: true });
 const MAX_CLONES = 300;
@@ -51,6 +51,8 @@ class Sprite {
     this._y = data.y || 0;
     this.dir = data.dir ?? 90;
     this.size = data.size ?? 100;
+    this.sw = Number(data.sw) > 0 ? Number(data.sw) : 1; // piezas estiradas: largo y alto (1 = como vienen)
+    this.sh = Number(data.sh) > 0 ? Number(data.sh) : 1;
     this.visible = data.visible ?? true;
     this.rotation = data.rotation || 'lr';
     this.body = ['on', 'off'].includes(data.body) ? data.body : 'auto';
@@ -86,10 +88,15 @@ class Sprite {
   get profile() { const k = this.costumes[this.costume]; return artOf(k) ? null : bodyProfile(k, this.body); }
   /** Pieza dibujada ("#piso", "#moneda"…) o null si el disfraz es un emoji. */
   get art() { return artOf(this.costumes[this.costume]); }
+  /** '' si no se puede estirar; 'w' a lo largo; 'wh' a lo largo y a lo alto. */
+  get stretch() { return stretchOf(this.costumes[this.costume]); }
   /** Media anchura y media altura de la figura (con cuerpo, si tiene). */
   get ext() {
     const a = this.art;
-    if (a) { const fs = (BASE_FONT * this.size) / 100; return { hw: (a.w * fs) / 2, hh: (a.h * fs) / 2 }; }
+    if (a) {
+      const fs = (BASE_FONT * this.size) / 100, st = this.stretch;
+      return { hw: (a.w * fs * (st.includes('w') ? this.sw : 1)) / 2, hh: (a.h * fs * (st.includes('h') ? this.sh : 1)) / 2 };
+    }
     const p = this.profile;
     if (!p) { const h = this.half; return { hw: h, hh: h }; }
     const fs = (BASE_FONT * this.size) / 100, e = bodyExtents(p);
@@ -650,10 +657,52 @@ export class Engine {
     return null;
   }
 
+  /** Dónde se dibujan las manijas para estirar el piso elegido (modo edición). */
+  stretchHandles() {
+    if (this.running || this.halted || !this.selectedId) return [];
+    const s = this.sprites.find((x) => x.templateId === this.selectedId);
+    const st = s?.visible ? s.stretch : '';
+    if (!st) return [];
+    const b = s.bbox(), out = [{ s, edge: 'r', x: b.r, y: s.y }, { s, edge: 'l', x: b.l, y: s.y }];
+    if (st.includes('h')) out.push({ s, edge: 't', x: s.x, y: b.t }, { s, edge: 'b', x: s.x, y: b.b });
+    return out;
+  }
+
+  /** La manija que hay debajo del dedo o el mouse (con un margen generoso para los dedos). */
+  handleAt(ev) {
+    const hs = this.stretchHandles();
+    if (!hs.length) return null;
+    const p = this.toStage(ev), r = this.canvas.getBoundingClientRect();
+    const rad = ((ev.pointerType === 'touch' ? 22 : 12) * W) / (r.width * this.editZoom);
+    let best = null, bd = rad;
+    for (const h of hs) { const d = Math.hypot(h.x - p.x, h.y - p.y); if (d <= bd) { best = h; bd = d; } }
+    return best;
+  }
+
+  /** Estira el piso hacia el punto p dejando quieto el borde de enfrente. */
+  resizeTo(r, p) {
+    const s = r.s, a = s.art;
+    if (!a) return;
+    const fs = (BASE_FONT * s.size) / 100, [wMin, wMax] = STRETCH_LIMITS.w, [hMin, hMax] = STRETCH_LIMITS.h;
+    const round = (v) => Math.round(v * 100) / 100;
+    if (r.edge === 'r' || r.edge === 'l') {
+      const want = r.edge === 'r' ? p.x - r.l : r.r - p.x;
+      s.sw = round(clamp(want / (a.w * fs), wMin, wMax));
+      const w = a.w * fs * s.sw;
+      s.setPos(Math.round(r.edge === 'r' ? r.l + w / 2 : r.r - w / 2), s.y);
+    } else {
+      const want = r.edge === 't' ? p.y - r.b : r.t - p.y;
+      s.sh = round(clamp(want / (a.h * fs), hMin, hMax));
+      const h = a.h * fs * s.sh;
+      s.setPos(s.x, Math.round(r.edge === 't' ? r.b + h / 2 : r.t - h / 2));
+    }
+  }
+
   _bindPointer() {
     const c = this.canvas;
     c.style.touchAction = 'none';
     let drag = null, pan = null, pinch = null;
+    let resize = null; // estirando un piso desde una manija (modo edición)
     let held = null; // caja empujable que se está arrastrando con el dedo o el mouse mientras se juega
     const letGo = () => {
       if (!held) return;
@@ -696,11 +745,23 @@ export class Engine {
       if (touches.size === 2) {
         // segundo dedo: pellizco para acercar o alejar (si estaba arrastrando un objeto, vuelve a su lugar)
         if (drag) { drag.s.setPos(drag.x0, drag.y0); drag = null; }
+        if (resize) { // vuelve como estaba
+          const r = resize;
+          r.s.sw = r.sw0; r.s.sh = r.sh0; r.s.setPos((r.l + r.r) / 2, (r.b + r.t) / 2);
+          resize = null;
+        }
         pan = null;
         startPinch();
         return;
       }
       if (touches.size > 2) return;
+      const hd = this.editable ? this.handleAt(ev) : null;
+      if (hd) {
+        const { s, edge } = hd, b = s.bbox();
+        resize = { s, edge, l: b.l, r: b.r, b: b.b, t: b.t, sw0: s.sw, sh0: s.sh };
+        this.cb.onSelect?.(s.templateId);
+        return;
+      }
       const s = this.spriteAt(p);
       if (s && this.editable) {
         drag = { s, dx: s.x - p.x, dy: s.y - p.y, x0: s.x, y0: s.y };
@@ -715,6 +776,13 @@ export class Engine {
         if (!this.running || held.s.deleted) { letGo(); c.style.cursor = ''; return; }
         if (ev.pointerId === held.id) this.moveHeld(held.s, p.x + held.dx, p.y + held.dy);
         return;
+      }
+      if (resize) { this.resizeTo(resize, p); return; }
+      if (!this.running && !drag && !pan && !pinch && ev.pointerType === 'mouse') {
+        // flechitas sobre las manijas de los pisos
+        const hd = this.editable ? this.handleAt(ev) : null;
+        const cur = hd ? (hd.edge === 'l' || hd.edge === 'r' ? 'ew-resize' : 'ns-resize') : '';
+        if (c.style.cursor !== cur) c.style.cursor = cur;
       }
       if (this.running) {
         // manito sobre las cajas que se pueden arrastrar
@@ -769,6 +837,12 @@ export class Engine {
       if (touches.size) return;
       this.pointer.down = false;
       pan = null;
+      if (resize) {
+        const r = resize, s = r.s;
+        resize = null;
+        if (s.sw !== r.sw0 || s.sh !== r.sh0) this.cb.onSpriteResized?.(s.templateId, { x: s.x, y: s.y, sw: s.sw, sh: s.sh });
+        return;
+      }
       if (drag) {
         // queda mirando hacia donde lo arrastraste (izquierda o derecha)
         const s = drag.s, mx = s.x - drag.x0;
@@ -1137,7 +1211,7 @@ export class Engine {
     if (s.effects.brightness) f.push(`brightness(${clamp(100 + s.effects.brightness, 0, 300)}%)`);
     if (f.length) c.filter = f.join(' ');
     if (s.art) {
-      drawArt(c, s.costumes[s.costume], fs, performance.now() / 1000 + (s.seed || 0));
+      drawArt(c, s.costumes[s.costume], fs, performance.now() / 1000 + (s.seed || 0), Infinity, s.sw, s.sh);
       c.restore();
       return;
     }
@@ -1347,6 +1421,20 @@ export class Engine {
         c.roundRect(W / 2 + s.x - hw - 6, H / 2 - s.y - hh - 6, hw * 2 + 12, hh * 2 + 12, 10);
         c.stroke();
         c.setLineDash([]);
+        // manijas para estirar los pisos
+        const k = 1 / this.zoom;
+        for (const h of this.stretchHandles()) {
+          const side = h.edge === 'l' || h.edge === 'r';
+          const hx = W / 2 + h.x + (h.edge === 'r' ? 6 : h.edge === 'l' ? -6 : 0);
+          const hy = H / 2 - h.y + (h.edge === 'b' ? 6 : h.edge === 't' ? -6 : 0);
+          const w = (side ? 12 : 26) * k, hgt = (side ? 26 : 12) * k;
+          c.fillStyle = '#fff'; c.strokeStyle = '#4d61ff'; c.lineWidth = 2.5 * k;
+          c.beginPath(); c.roundRect(hx - w / 2, hy - hgt / 2, w, hgt, 6 * k); c.fill(); c.stroke();
+          c.strokeStyle = 'rgba(77,97,255,.55)'; c.lineWidth = 1.5 * k;
+          c.beginPath();
+          if (side) { c.moveTo(hx, hy - 6 * k); c.lineTo(hx, hy + 6 * k); } else { c.moveTo(hx - 6 * k, hy); c.lineTo(hx + 6 * k, hy); }
+          c.stroke();
+        }
       }
     }
 

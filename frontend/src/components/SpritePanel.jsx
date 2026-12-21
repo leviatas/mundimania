@@ -5,6 +5,7 @@ import { BACKGROUNDS } from '../blocks/registry.js';
 import { stageSize, STAGE_MAX } from '../engine/engine.js';
 import { hasBody } from '../engine/bodies.js';
 import { isImageBg } from '../engine/backgrounds.js';
+import { stretchOf, STRETCH_LIMITS } from '../engine/art.js';
 
 /**
  * Achica una imagen del dispositivo al tamaño del escenario (recortada al medio, 4:3)
@@ -142,6 +143,22 @@ export default function SpritePanel({ project, level = 0, levels = 1, onLevel, o
             <NumField label="tamaño" value={sel.size} onChange={(size) => onUpdate(sel.id, { size: Math.max(5, size) })} step={10} />
             <NumField label="dirección" value={sel.dir} onChange={(dir) => onUpdate(sel.id, { dir })} step={15} />
           </div>
+          {stretchOf(sel.costumes[sel.costume]) && (() => {
+            // pisos y paredes: cuánto están estirados (también con las manijas en el escenario)
+            const st = stretchOf(sel.costumes[sel.costume]);
+            const pct = (v, [a, b]) => Math.min(b, Math.max(a, (v || 0) / 100));
+            return (
+              <div className="props-row">
+                <NumField label="↔️ largo %" value={(sel.sw || 1) * 100} step={10}
+                  onChange={(v) => onUpdate(sel.id, { sw: pct(v, STRETCH_LIMITS.w) })} />
+                {st.includes('h') && (
+                  <NumField label="↕️ alto %" value={(sel.sh || 1) * 100} step={10}
+                    onChange={(v) => onUpdate(sel.id, { sh: pct(v, STRETCH_LIMITS.h) })} />
+                )}
+                <span className="label stretch-tip">o estiralo con las manijas en el escenario</span>
+              </div>
+            );
+          })()}
           <div className="props-row costumes">
             <span className="label">Disfraces</span>
             {sel.costumes.map((c, i) => (

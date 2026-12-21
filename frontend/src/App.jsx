@@ -304,6 +304,7 @@ export default function App() {
     onRunChange: setRunning,
     onError: (m) => notify('⚠️ ' + m, 'error'),
     onSpriteMoved: (id, x, y, dir) => updateSprite(id, dir === undefined ? { x, y } : { x, y, dir }),
+    onSpriteResized: (id, patch) => updateSprite(id, patch),
     onSelect: (id) => setSelectedId(id),
   }), [notify, updateSprite]);
 

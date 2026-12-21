@@ -20,6 +20,7 @@ export default function Stage({ engineRef, project, level = 0, selectedId, runni
       onRunChange: (r) => cbRef.current.onRunChange?.(r),
       onError: (m) => cbRef.current.onError?.(m),
       onSpriteMoved: (id, x, y, dir) => cbRef.current.onSpriteMoved?.(id, x, y, dir),
+      onSpriteResized: (id, patch) => cbRef.current.onSpriteResized?.(id, patch),
       onSelect: (id) => cbRef.current.onSelect?.(id),
       onControls: (m) => setControls(m),
       onZoom: (z) => setZoom(z),

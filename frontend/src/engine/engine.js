@@ -283,7 +283,7 @@ export class Engine {
 
   resetWorldState() {
     this.background = this.design?.background || 'cielo';
-    this.livesSet = false; this.pendingLevel = null;
+    this.livesSet = false; this.pendingLevel = null; this.levelSeq = null; this.iris = null;
     this.score = 0; this.lives = 3; this.level = 1;
     this.hud = { score: false, lives: false, level: false };
     this.banner = null; this.flashColor = null; this.flashUntil = 0;
@@ -363,10 +363,61 @@ export class Engine {
 
   get levelCount() { return levelsIn(this.project); }
 
-  /** Pide pasar a otro nivel (se hace al principio del próximo cuadro). Si no hay más niveles, se gana. */
-  requestLevel(i) {
-    if (!this.running || this.pendingLevel !== null) return;
-    this.pendingLevel = i;
+  /**
+   * Pide pasar a otro nivel. Si no hay más niveles, se gana.
+   * Con door (y who): la puerta se abre, el personaje entra, se cierra y recién ahí cambia el nivel.
+   * Siempre hay una transición: un círculo que se cierra sobre la puerta (o el centro) y se vuelve a abrir.
+   */
+  requestLevel(i, door = null, who = null) {
+    if (!this.running || this.pendingLevel !== null || this.levelSeq) return;
+    const isDoor = !!door && (/🚪|puerta|door/i.test(door.costumes[door.costume] || '') || /puerta|door/i.test(door.name || ''));
+    const t0 = performance.now();
+    const seq = { i, door, who, isDoor, t0 };
+    // tiempos (ms desde el principio) de cada parte
+    const open = door ? (isDoor ? 450 : 0) : 0;
+    const walk = who ? 750 : 0;
+    const close = isDoor ? 400 : 0;
+    seq.tOpen = open; seq.tWalk = open + walk; seq.tClose = open + walk + close; seq.tEnd = seq.tClose + 550;
+    if (who) {
+      seq.from = { x: who.x, y: who.y };
+      const { hh } = who.ext;
+      // con física queda parado en el piso de la puerta; si no, va al centro
+      seq.to = { x: door.x, y: who.physics ? door.y - door.ext.hh + hh : door.y };
+      who.vx = 0; who.vy = 0;
+      if (Math.abs(door.x - who.x) > 2) { who.anim.facing = door.x < who.x ? -1 : 1; }
+    }
+    if (isDoor) playSound('puerta_abre');
+    this.levelSeq = seq;
+  }
+
+  /** Un cuadro de la animación de la puerta; al terminar cambia de nivel. */
+  stepLevelSeq() {
+    const q = this.levelSeq, t = performance.now() - q.t0;
+    const ease = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+    if (q.door) {
+      // cuánto está abierta la puerta (0 cerrada, 1 abierta)
+      q.swing = t < q.tOpen ? ease(t / q.tOpen) : t < q.tWalk ? 1 : q.isDoor ? 1 - ease((t - q.tWalk) / (q.tClose - q.tWalk)) : 0;
+      if (q.isDoor && t >= q.tClose && !q.closed) { q.closed = true; playSound('puerta_cierra'); }
+    }
+    if (q.who && !q.who.deleted) {
+      const k = q.tWalk > q.tOpen ? (t - q.tOpen) / (q.tWalk - q.tOpen) : 1;
+      const e = ease(k);
+      q.who.setPos(q.from.x + (q.to.x - q.from.x) * e, q.from.y + (q.to.y - q.from.y) * e);
+      // al llegar se mete: se achica un poco y se va desvaneciendo
+      q.fade = clamp((k - 0.55) / 0.45, 0, 1);
+    }
+    // círculo que se cierra sobre la puerta
+    if (t >= q.tClose) {
+      const c = q.door || this.followed;
+      this.iris = { x: c ? c.x : this.cam.x, y: c ? c.y : this.cam.y, k: 1 - ease((t - q.tClose) / (q.tEnd - q.tClose)) };
+    }
+    if (t >= q.tEnd) {
+      this.levelSeq = null;
+      this.iris = { x: 0, y: 0, k: 0, opening: performance.now() };
+      if (q.i < this.levelCount) playSound('pasar');
+      this.enterLevel(q.i);
+      if (!this.running) this.iris = null; // se ganó: se ve el cartel sin cortina
+    }
   }
 
   /** Cambia de nivel en pleno juego: se conservan los puntos, las vidas y las variables. */
@@ -603,6 +654,17 @@ export class Engine {
     const c = this.canvas;
     c.style.touchAction = 'none';
     let drag = null, pan = null, pinch = null;
+    let held = null; // caja empujable que se está arrastrando con el dedo o el mouse mientras se juega
+    const letGo = () => {
+      if (!held) return;
+      const s = held.s;
+      s._held = false;
+      held = null;
+      // si en el juego hay gravedad, la caja que soltaste se cae (como cuando la empujan)
+      if (this.running && !s.deleted && !s.physics && this.sprites.some((o) => o !== s && o.physics && o.gravity > 0)) {
+        s.enablePhysics(1); s.friction = 1;
+      }
+    };
     const touches = new Map(); // dedos apoyados: pointerId -> {x, y} en pantalla
     const frac = (x, y) => { const r = c.getBoundingClientRect(); return { fx: (x - r.left) / r.width, fy: (y - r.top) / r.height }; };
     const startPan = (x, y) => { pan = { cx: x, cy: y, x: this.editCam.x, y: this.editCam.y }; };
@@ -618,6 +680,13 @@ export class Engine {
       Object.assign(this.pointer, p, { down: true });
       if (this.running) {
         const s = this.spriteAt(p);
+        if (s?.pushable && !held) {
+          // las cajas empujables también se arrastran con el dedo
+          held = { s, id: ev.pointerId, dx: s.x - p.x, dy: s.y - p.y };
+          s._held = true; s.vx = 0; s.vy = 0;
+          c.setPointerCapture?.(ev.pointerId);
+          c.style.cursor = 'grabbing';
+        }
         if (s) this.fire('tap', () => true, s);
         else this.fire('stagetap');
         return;
@@ -642,6 +711,17 @@ export class Engine {
       if (touches.has(ev.pointerId)) touches.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
       const p = this.toStage(ev);
       this.pointer.x = p.x; this.pointer.y = p.y;
+      if (held) {
+        if (!this.running || held.s.deleted) { letGo(); c.style.cursor = ''; return; }
+        if (ev.pointerId === held.id) this.moveHeld(held.s, p.x + held.dx, p.y + held.dy);
+        return;
+      }
+      if (this.running) {
+        // manito sobre las cajas que se pueden arrastrar
+        const cur = this.spriteAt(p)?.pushable ? 'grab' : '';
+        if (c.style.cursor !== cur) c.style.cursor = cur;
+        return;
+      }
       if (pinch && touches.size >= 2) {
         const [a, b] = [...touches.values()];
         const m = frac((a.x + b.x) / 2, (a.y + b.y) / 2);
@@ -676,6 +756,7 @@ export class Engine {
     };
     this._onUp = (ev) => {
       if (!touches.delete(ev.pointerId)) return;
+      if (held && held.id === ev.pointerId) { letGo(); c.style.cursor = ''; }
       if (pinch) {
         if (touches.size < 2) {
           pinch = null;
@@ -804,7 +885,7 @@ export class Engine {
         if (E.levelCount > 1 && i >= 0 && i < E.levelCount && i !== E.levelIdx) { E.requestLevel(i); return; }
         E.level = v; E.hud.level = true;
       },
-      nextLevel: () => E.requestLevel(E.levelIdx + 1),
+      nextLevel: (door, who) => E.requestLevel(E.levelIdx + 1, door, who),
       getLevel: () => E.level,
       win: () => { E.banner = { text: '¡GANASTE! 🏆', color: '#ffd93d', until: Infinity }; E.confetti(); playSound('ganar'); E.halt(); },
       lose: () => { E.banner = { text: '💀 FIN DEL JUEGO', color: '#ff6b6b', until: Infinity }; playSound('perder'); E.halt(); },
@@ -826,6 +907,14 @@ export class Engine {
     if (this.running && this.intro) {
       // en pausa: se dibuja todo quieto y no avanza ningún programa
       if (!this.intro.shown) { this.intro.shown = true; this.cb.onIntro?.({ text: this.intro.text, lines: this.introLines() }); }
+      for (const sp of this.sprites) sp.stepAnim(false);
+      this.updateCamera();
+      this.render();
+      return;
+    }
+    if (this.running && this.levelSeq) {
+      // pasando de nivel: todo queda quieto mientras se ve la puerta
+      this.stepLevelSeq();
       for (const sp of this.sprites) sp.stepAnim(false);
       this.updateCamera();
       this.render();
@@ -881,6 +970,8 @@ export class Engine {
     // objetos sin física que tienen velocidad se mueven primero (así llevan a los que están arriba)
     for (const s of this.sprites) if (!s.physics && (s.vx || s.vy)) s.setPos(s.x + s.vx, s.y + s.vy);
     const solids = this.sprites.filter((s) => s.solid && s.visible && !s.deleted);
+    // las cajas que caen se apoyan también sobre los personajes (no los atraviesan)
+    const chars = this.sprites.filter((s) => s.physics && !s.solid && s.visible && !s.deleted && !s.isShot);
     // cuánto se movió cada plataforma desde el cuadro anterior (con velocidad, deslizar, ir a…)
     for (const p of solids) {
       const m = p._lastPhys;
@@ -889,6 +980,7 @@ export class Engine {
     }
     for (const s of this.sprites) {
       if (!s.physics || s.deleted) continue;
+      if (s._held) { s.vx = 0; s.vy = 0; s.onGround = false; continue; } // la tiene agarrada el dedo
       s._carry = null;
       s.onIce = false;
       const { hw, hh } = s.ext;
@@ -906,10 +998,10 @@ export class Engine {
       if (ny + hh >= w.maxY) { ny = w.maxY - hh; s.vy = -Math.abs(s.vy) * s.bounciness; }
       if (nx - hw <= w.minX) { nx = w.minX + hw; s.vx = Math.abs(s.vx) * s.bounciness; }
       if (nx + hw >= w.maxX) { nx = w.maxX - hw; s.vx = -Math.abs(s.vx) * s.bounciness; }
-      for (const p of solids) {
+      for (const p of s.pushable ? solids.concat(chars) : solids) {
         if (p === s) continue;
         const pb = p.bbox();
-        const mv = p.physics ? { x: 0, y: 0 } : p._moved;
+        const mv = p.physics || !p._moved ? { x: 0, y: 0 } : p._moved;
         // se compara con donde estaba la plataforma antes de moverse en este cuadro
         const overlapX = nx + hw * 0.7 > pb.l - mv.x && nx - hw * 0.7 < pb.r - mv.x;
         if (!overlapX) continue;
@@ -933,6 +1025,31 @@ export class Engine {
       s.setPos(nx, ny);
     }
     for (const p of solids) p._lastPhys = { x: p.x, y: p.y, run: this.runId };
+  }
+
+  /**
+   * Lleva la caja que se arrastra hacia (tx, ty) de a pasitos, sin meterla en pisos, paredes,
+   * otras cajas ni personajes, y sin sacarla del mundo (lo que ya tocaba no la frena).
+   */
+  moveHeld(p, tx, ty) {
+    const { hw, hh } = p.ext, w = this.world, m = 3;
+    tx = clamp(tx, w.minX + hw, w.maxX - hw);
+    ty = clamp(ty, w.minY + hh, w.maxY - hh);
+    const others = this.sprites.filter((o) => o !== p && (o.solid || o.physics) && o.visible && !o.deleted && !o.isShot);
+    const at = (x, y) => ({ l: x - hw + m, r: x + hw - m, b: y - hh + m, t: y + hh - m });
+    const hit = (a, b) => a.l < b.r && a.r > b.l && a.b < b.t && a.t > b.b;
+    const fits = (x, y) => {
+      const now = at(p.x, p.y), next = at(x, y);
+      return !others.some((o) => { const b = o.bbox(); return hit(next, b) && !hit(now, b); });
+    };
+    for (let i = 0; i < 60; i++) {
+      const dx = clamp(tx - p.x, -6, 6), dy = clamp(ty - p.y, -6, 6);
+      let moved = false;
+      if (Math.abs(dx) >= 0.5 && fits(p.x + dx, p.y)) { p.setPos(p.x + dx, p.y); moved = true; }
+      if (Math.abs(dy) >= 0.5 && fits(p.x, p.y + dy)) { p.setPos(p.x, p.y + dy); moved = true; }
+      if (!moved) break;
+    }
+    p.vx = 0; p.vy = 0;
   }
 
   /** ¿Se puede correr la caja a x sin meterse en otro piso, pared o caja, ni salirse del mundo? */
@@ -1039,6 +1156,66 @@ export class Engine {
     c.textBaseline = 'middle';
     c.fillStyle = '#222';
     c.fillText(s.costumes[s.costume] ?? '❓', 0, fs * 0.06);
+    c.restore();
+  }
+
+  /** La puerta abriéndose: el hueco con luz, el personaje que entra y la hoja de la puerta que gira. */
+  drawDoorScene(c, q) {
+    const d = q.door, who = q.who && !q.who.deleted && q.who.visible ? q.who : null;
+    const { hw, hh } = d.ext, sw = q.swing || 0;
+    const x = W / 2 + d.x, y = H / 2 - d.y;
+    if (q.isDoor && sw > 0) {
+      // el hueco de la puerta: oscuro con luz dorada que viene del otro nivel
+      const w = hw * 1.5, h = hh * 1.85;
+      c.save();
+      c.beginPath(); c.roundRect(x - w / 2, y - h / 2, w, h, [w * 0.25, w * 0.25, 2, 2]);
+      const g = c.createLinearGradient(0, y - h / 2, 0, y + h / 2);
+      g.addColorStop(0, '#2a1a0f'); g.addColorStop(1, '#120a05');
+      c.fillStyle = g; c.fill();
+      c.clip();
+      const r = c.createRadialGradient(x, y + h * 0.15, 2, x, y + h * 0.15, h * 0.75);
+      r.addColorStop(0, `rgba(255, 236, 150, ${0.95 * sw})`); r.addColorStop(0.5, `rgba(255, 196, 80, ${0.45 * sw})`); r.addColorStop(1, 'rgba(255, 170, 40, 0)');
+      c.fillStyle = r; c.fillRect(x - w, y - h, w * 2, h * 2);
+      c.restore();
+    }
+    if (who) {
+      const ghost = who.effects.ghost, size = who.size, f = q.fade || 0;
+      who.effects.ghost = Math.max(ghost, f * 100);
+      who.size = size * (1 - 0.25 * f);
+      this.drawSprite(c, who);
+      who.effects.ghost = ghost; who.size = size;
+    }
+    if (!q.isDoor || sw <= 0) { this.drawSprite(c, d); return; }
+    // la hoja gira sobre la bisagra de la izquierda (se ve cada vez más angosta)
+    c.save();
+    c.translate(x - hw, y);
+    c.transform(1 - 0.82 * sw, -0.12 * sw, 0, 1, 0, 0);
+    c.translate(-(x - hw), -y);
+    this.drawSprite(c, d);
+    c.restore();
+  }
+
+  /** Cortina circular de la transición entre niveles (se cierra sobre la puerta y se abre en el nivel nuevo). */
+  drawIris(c) {
+    const ir = this.iris;
+    let k = ir.k, cx = W / 2 + ir.x - this.cam.x, cy = H / 2 - ir.y + this.cam.y;
+    if (ir.opening != null) {
+      const t = (performance.now() - ir.opening) / 600;
+      if (t >= 1) { this.iris = null; return; }
+      k = t * t * (3 - 2 * t);
+      cx = W / 2; cy = H / 2;
+    }
+    const R = Math.hypot(W, H) * (ir.opening != null ? 0.6 : 1.1) * k;
+    c.save();
+    c.fillStyle = '#16123a';
+    c.beginPath();
+    c.rect(0, 0, W, H);
+    if (R > 0.5) c.arc(cx, cy, R, 0, Math.PI * 2, true);
+    c.fill('evenodd');
+    if (R > 0.5) {
+      c.strokeStyle = 'rgba(255, 217, 61, .85)'; c.lineWidth = 5;
+      c.beginPath(); c.arc(cx, cy, R, 0, Math.PI * 2); c.stroke();
+    }
     c.restore();
   }
 
@@ -1149,7 +1326,13 @@ export class Engine {
     }
     c.translate(-this.cam.x + sx, this.cam.y + sy);
     { const b = this.baseWorld; c.drawImage(this.pen, W / 2 + b.minX, H / 2 - b.maxY, b.maxX - b.minX, b.maxY - b.minY); }
-    for (const s of this.sprites) if (s.visible) this.drawSprite(c, s);
+    const seq = this.levelSeq;
+    for (const s of this.sprites) {
+      if (!s.visible) continue;
+      if (seq && s === seq.who && seq.door) continue; // se dibuja junto con la puerta
+      if (seq && s === seq.door) this.drawDoorScene(c, seq);
+      else this.drawSprite(c, s);
+    }
     for (const s of this.sprites) if (s.visible && s.hpMax) this.drawHpBar(c, s);
 
     // selección en modo edición
@@ -1196,6 +1379,8 @@ export class Engine {
       c.fillRect(0, 0, W, H);
       c.globalAlpha = 1;
     }
+
+    if (this.iris) this.drawIris(c);
 
     if (this.banner) {
       if (performance.now() > this.banner.until) this.banner = null;

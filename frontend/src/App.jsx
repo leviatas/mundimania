@@ -11,6 +11,7 @@ import HelpMenu from './components/HelpMenu.jsx';
 import KitPicker from './components/KitPicker.jsx';
 import CostumeIcon from './components/CostumeIcon.jsx';
 import { makePieceSprite, makeStarter } from './kits/genres.js';
+import { APP_VERSION_LABEL, APP_VERSION_TITLE } from './version.js';
 import { artOf } from './engine/art.js';
 import { helpBus } from './blocks/docs.js';
 import { generateCode } from './blocks/setup.js';
@@ -56,6 +57,11 @@ export default function App() {
     return v >= 0.35 && v <= 1 ? v : 1;
   });
   const sideRef = useRef(null);
+  // computadora y tablet: los bloques y el panel de objetos pueden intercambiar de lugar (se guarda)
+  const [swapped, setSwapped] = useState(() => localStorage.getItem('mundimania:swapPanes') === '1');
+  useEffect(() => {
+    if (swapped) localStorage.setItem('mundimania:swapPanes', '1'); else localStorage.removeItem('mundimania:swapPanes');
+  }, [swapped]);
   // ancho del costado (escenario + objetos): se agranda corriendo la barrita hacia la izquierda
   const [sideW, setSideW] = useState(() => {
     const v = Number(localStorage.getItem('mundimania:sideW'));
@@ -69,7 +75,8 @@ export default function App() {
     const side = sideRef.current, main = side?.parentElement;
     if (!side) return;
     e.preventDefault();
-    const x0 = e.clientX, w0 = side.getBoundingClientRect().width;
+    // el ancho de la columna del escenario (con los paneles intercambiados el costado no tiene caja propia)
+    const x0 = e.clientX, w0 = side.querySelector('.pane-stage').getBoundingClientRect().width;
     const max = () => main.clientWidth - 260; // que siempre quede lugar para los bloques
     const move = (ev) => setSideW(Math.min(max(), Math.max(300, w0 - (ev.clientX - x0))));
     const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); };
@@ -485,6 +492,7 @@ export default function App() {
         <div className="brand" title="Mundimanía">
           <span className="brand-logo">🧩</span>
           <span className="brand-name">Mundi<b>manía</b></span>
+          <span className="brand-version" title={APP_VERSION_TITLE}>{APP_VERSION_LABEL}</span>
         </div>
         <div className="mode-switch" role="group" aria-label="Modo del editor">
           <button className={mode === 'facil' ? 'is-sel' : ''} aria-pressed={mode === 'facil'} onClick={() => setMode('facil')}
@@ -503,7 +511,8 @@ export default function App() {
         </div>
       </header>
 
-      <main className="workspace">
+      <main className={`workspace ${swapped ? 'is-swapped' : ''}`}
+        style={{ '--stage-scale': stageScale, ...(sideW ? { '--side-w': `${sideW}px` } : {}) }}>
         <section className="pane pane-code">
           <div className="pane-head">
             <span className="who-label">Programando a</span>
@@ -513,6 +522,10 @@ export default function App() {
               <span className="who-caret">▼</span>
             </button>
             <span style={{ flex: 1 }} />
+            <div className="pane-tools swap-tools">
+              <button onClick={() => setSwapped((v) => !v)} aria-pressed={swapped} aria-label="Intercambiar bloques y objetos"
+                title={swapped ? 'Volver los bloques a la izquierda' : 'Poner los bloques debajo del escenario y los objetos a la izquierda'}>⇄</button>
+            </div>
             <div className="pane-tools">
               <button onClick={() => editorRef.current?.undo()} title="Deshacer" aria-label="Deshacer">↶</button>
               <button onClick={() => editorRef.current?.redo()} title="Rehacer" aria-label="Rehacer">↷</button>
@@ -545,7 +558,7 @@ export default function App() {
           title="Arrastrá para darle más lugar a los bloques o al escenario (doble toque: como estaba)">
           <span />
         </div>
-        <section className="pane pane-side" ref={sideRef} style={{ '--stage-scale': stageScale, ...(sideW ? { '--side-w': `${sideW}px` } : {}) }}>
+        <section className="pane pane-side" ref={sideRef}>
           <div className="pane-stage">
             <Stage engineRef={engineRef} project={project} level={level} selectedId={selected?.id} running={running} onRun={run} onStop={stop}
               onUndo={undoScene} onRedo={redoScene} canUndo={hist.current.past.length > 0} canRedo={hist.current.future.length > 0}

@@ -32,7 +32,7 @@ export const GENRES = [
         cards: [card('ez_platform'), card('ez_move', { MODE: 'patrol', V: 1 })] },
       { id: 'nube', costume: '#nube', name: 'Nube ascensor', desc: 'Sube y baja', rotation: 'none',
         cards: [card('ez_platform'), card('ez_move', { MODE: 'updown', V: 1 })] },
-      { id: 'caja', costume: '#caja', name: 'Caja', desc: 'Para subirse encima', rotation: 'none', size: 90, cards: [card('ez_platform')] },
+      { id: 'caja', costume: '#caja', name: 'Caja', desc: 'Se empuja caminando o se arrastra con el dedo', rotation: 'none', size: 90, cards: [card('ez_platform', { MOVE: 'push' })] },
       { id: 'moneda', costume: '#moneda', name: 'Moneda', desc: '+1 punto al agarrarla', cards: [card('ez_touch', { TARGET: P, ACTION: 'coin' })] },
       { id: 'gema', costume: '#gema', name: 'Gema', desc: '+1 punto y brilla', cards: [card('ez_touch', { TARGET: P, ACTION: 'coin' }), card('ez_anim', { KIND: 'float' })] },
       { id: 'corazon', costume: '#corazon', name: 'Corazón', desc: 'Da una vida más', cards: [card('ez_touch', { TARGET: P, ACTION: 'life' })] },

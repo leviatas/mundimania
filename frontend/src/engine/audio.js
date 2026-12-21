@@ -64,6 +64,10 @@ const SOUNDS = {
   perder: () => [392, 330, 262, 196].forEach((f, i) => tone({ type: 'triangle', from: f, dur: 0.25, gain: 0.3, delay: i * 0.18 })),
   campana: () => { tone({ type: 'sine', from: 1568, dur: 1.2, gain: 0.3 }); tone({ type: 'sine', from: 3136, dur: 0.6, gain: 0.1 }); },
   tambor: () => { tone({ type: 'sine', from: 160, to: 50, dur: 0.25, gain: 0.7 }); noise({ dur: 0.08, gain: 0.2, lowpass: 3000 }); },
+  // la puerta del próximo nivel (no aparecen en el bloque "tocar sonido")
+  puerta_abre: () => { tone({ type: 'sawtooth', from: 110, to: 190, dur: 0.35, gain: 0.06 }); tone({ type: 'triangle', from: 660, to: 990, dur: 0.3, gain: 0.08, delay: 0.1 }); },
+  puerta_cierra: () => { tone({ type: 'sine', from: 140, to: 60, dur: 0.18, gain: 0.6 }); noise({ dur: 0.07, gain: 0.25, lowpass: 1800 }); },
+  pasar: () => [660, 880, 1175].forEach((f, i) => tone({ type: 'triangle', from: f, dur: 0.14, gain: 0.14, delay: i * 0.07 })),
 };
 
 export function playSound(name) {

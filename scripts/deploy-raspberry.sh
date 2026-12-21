@@ -70,6 +70,9 @@ fi
 PROFILE=""
 if grep -q '^CLOUDFLARE_TUNNEL_TOKEN=.\+' .env; then PROFILE="--profile tunnel"; fi
 say "Construyendo y levantando contenedores (la primera vez tarda unos minutos en la Raspberry)…"
+# commit que se muestra junto a la versión, arriba en la página (va al .env porque sudo no pasa variables)
+COMMIT="$(git rev-parse --short HEAD)"
+if grep -q '^APP_COMMIT=' .env; then sed -i "s|^APP_COMMIT=.*|APP_COMMIT=$COMMIT|" .env; else echo "APP_COMMIT=$COMMIT" >> .env; fi
 $DOCKER compose $PROFILE up -d --build
 $DOCKER image prune -f >/dev/null
 

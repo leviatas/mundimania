@@ -10,7 +10,9 @@ import Manual from './components/Manual.jsx';
 import HelpMenu from './components/HelpMenu.jsx';
 import KitPicker from './components/KitPicker.jsx';
 import CostumeIcon from './components/CostumeIcon.jsx';
-import { makePieceSprite, makeStarter } from './kits/genres.js';
+import Challenges from './components/Challenges.jsx';
+import { makePieceSprite, makeStarter, findPlayerId, variablesIn } from './kits/genres.js';
+import { updateChallenges } from './challenges.js';
 import { APP_VERSION_LABEL, APP_VERSION_TITLE } from './version.js';
 import { artOf } from './engine/art.js';
 import { helpBus } from './blocks/docs.js';
@@ -149,6 +151,7 @@ export default function App() {
   const [tutorial, setTutorial] = useState(false);
   const [manual, setManual] = useState(null); // { focus?: tipo de bloque }
   const [kit, setKit] = useState(null); // modo Fácil: { genre, tab: 'start' | 'pieces' }
+  const [challenges, setChallenges] = useState(false);
 
   // cerrar el selector de objeto al tocar afuera
   useEffect(() => {
@@ -506,10 +509,42 @@ export default function App() {
   const addPiece = (piece) => {
     const p = levelView(latestProject(), levelRef.current);
     const s = atView(makePieceSprite(piece, p.sprites));
-    commitLevel((q) => ({ ...q, sprites: [...q.sprites, s] }));
+    const vars = variablesIn([s]);
+    commitLevel((q) => ({ ...q, sprites: [...q.sprites, s], variables: [...new Set([...(q.variables || []), ...vars])] }));
     setSelectedId(s.id);
     notify(`➕ Agregué ${s.name}. Arrastralo en el escenario a donde quieras.`);
   };
+
+  // ---------- tarjetas que se abren y desafíos ----------
+  /** Al soltar una tarjeta se abre en bloques: las primeras veces se explica qué pasó. */
+  const onCardOpened = useCallback(() => {
+    let n = 0;
+    try { n = Number(localStorage.getItem('mundimania:opened')) || 0; localStorage.setItem('mundimania:opened', String(n + 1)); } catch { /* sin espacio */ }
+    const tips = [
+      '🔍 ¡La tarjeta se abrió! Estos son sus bloques de verdad. Tocá un número para cambiarlo y probá con ▶.',
+      '🔍 Mirá el globito 💬 del bloque de arriba: explica qué hace cada tarjeta.',
+      '🎯 ¿Te animás a un desafío? Tocá 🎯 arriba de los bloques: son cosas que las tarjetas no hacen solas.',
+    ];
+    if (n < tips.length) notify(tips[n], 'info', 6000);
+  }, [notify]);
+  const solveChallenge = (c) => {
+    const p = levelView(latestProject(), levelRef.current);
+    const player = findPlayerId(p.sprites.filter((x) => x.id !== selected?.id)) || findPlayerId(p.sprites);
+    const sol = c.solution({ player });
+    setChallenges(false);
+    setView('code');
+    setTimeout(() => {
+      if (editorRef.current?.pasteAll(sol)) notify(`🧩 Agregué la solución a ${selected?.name}. Miralos bien y probá con ▶.`, 'info', 5000);
+    }, 120);
+  };
+  // cuando el proyecto logra un desafío, se festeja
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const fresh = updateChallenges(project);
+      if (fresh.length) notify(`🎯✅ ¡Desafío logrado: ${fresh.map((c) => c.title).join(', ')}!`, 'info', 6000);
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [project, notify]);
 
   // ---------- ayuda: bienvenida, tutorial, recorrido y manual ----------
   useEffect(() => {
@@ -524,6 +559,7 @@ export default function App() {
     if (what === 'tutorial') setTutorial(first && !route ? 'first' : true);
     if (what === 'tour') setTour(true);
     if (what === 'manual') setManual({});
+    if (what === 'challenges') setChallenges(true);
   };
   const closeWelcome = () => {
     markHelpSeen();
@@ -610,7 +646,7 @@ export default function App() {
         </div>
         <div className="mode-switch" role="group" aria-label="Modo del editor">
           <button className={mode === 'facil' ? 'is-sel' : ''} aria-pressed={mode === 'facil'} onClick={() => setMode('facil')}
-            title="Modo Fácil: súper bloques que ya traen todo armado">⭐<span> Fácil</span></button>
+            title="Modo Fácil: tarjetas que se abren en bloques de verdad">⭐<span> Fácil</span></button>
           <button className={mode === 'pro' ? 'is-sel' : ''} aria-pressed={mode === 'pro'} onClick={() => setMode('pro')}
             title="Modo Pro: todos los bloques">🧩<span> Pro</span></button>
         </div>
@@ -645,6 +681,7 @@ export default function App() {
               <button onClick={() => editorRef.current?.undo()} title="Deshacer" aria-label="Deshacer">↶</button>
               <button onClick={() => editorRef.current?.redo()} title="Rehacer" aria-label="Rehacer">↷</button>
               <button onClick={() => editorRef.current?.cleanUp()} title="Ordenar bloques" aria-label="Ordenar bloques">🧹</button>
+              <button onClick={() => setChallenges(true)} title="Desafíos de programación" aria-label="Desafíos">🎯</button>
             </div>
             <div className="pane-tools copy-tools">
               <button onClick={copyPrograms} title={`Copiar todos los programas de ${selected?.name}`} aria-label="Copiar programas">📋</button>
@@ -665,6 +702,7 @@ export default function App() {
           )}
           <BlocklyEditor sprite={selected} loadKey={loadKey} variables={project.variables} onChange={onBlocksChange}
             onVariables={onVariables} apiRef={editorRef} mode={mode}
+            onCardOpened={onCardOpened} onChallenges={() => setChallenges(true)}
             onKit={(genre, what) => setKit({ genre, tab: what === 'start' ? 'start' : 'pieces' })} />
         </section>
 
@@ -737,6 +775,7 @@ export default function App() {
       )}
       {tour && <Tour setView={setView} onClose={() => { setTour(false); setView('code'); }} />}
       {help && <HelpMenu welcome={help === 'welcome'} onPick={pickHelp} onClose={help === 'welcome' ? closeWelcome : () => setHelp(null)} />}
+      {challenges && <Challenges project={project} who={selected?.name} onSolve={solveChallenge} onClose={() => setChallenges(false)} />}
       {kit && <KitPicker genre={kit.genre} tab={kit.tab} onStart={startGenre} onAdd={addPiece} onClose={() => setKit(null)} />}
       {manual && <Manual mode={mode} focus={manual.focus} onClose={() => setManual(null)} onUse={addBlockFromManual} />}
       {tutorial && <Tutorial project={scene} engineRef={engineRef} editorRef={editorRef} setView={setView}

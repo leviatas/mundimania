@@ -29,6 +29,10 @@ export default function HelpMenu({ welcome, onPick, onClose }) {
           <span className="ho-emoji">📖</span>
           <span><b>Manual de bloques</b><small>Qué hace cada bloque, con ejemplos y un buscador.</small></span>
         </button>
+        <button className="help-opt" onClick={() => onPick('challenges')}>
+          <span className="ho-emoji">🎯</span>
+          <span><b>Desafíos de programación</b><small>Cosas que las tarjetas no hacen solas: “si”, variables, “repetir”…</small></span>
+        </button>
         {welcome && <button className="btn-ghost help-later" onClick={onClose}>Ahora no, quiero explorar solo</button>}
         <p className="help-version">{APP_VERSION_TITLE}</p>
       </div>

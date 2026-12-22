@@ -135,6 +135,64 @@ export function createEasy(E, STOP) {
     return best;
   }
 
+
+  // ---------- pelea (compartido por la tarjeta y por los bloques) ----------
+  function fighterSetup(s, hp) {
+    s.isFighter = true;
+    s.hpMax = s.hp = num(hp, 10, 1, 99);
+  }
+  /** Una piña hacia donde mira: le saca energía al que esté cerca (con espera entre piña y piña). */
+  function punch(s) {
+    if (s._ko || !s.visible || s.deleted) return; // el que quedó K.O. ya no pega
+    const now = performance.now();
+    if (now < (s._punchReady || 0)) return;
+    s._punchReady = now + 380;
+    s._punchUntil = now + 160; // el dibujo se estira un poquito (lo hace el motor)
+    playSound('pop');
+    const dir = s.dir < 0 ? -1 : 1, reach = s.ext.hw + 34;
+    for (const o of [...E.sprites]) {
+      if (o === s || !o.hpMax || o.hp <= 0 || !o.visible || o.deleted) continue;
+      const dx = o.x - s.x;
+      if (Math.abs(o.y - s.y) > s.ext.hh + o.ext.hh * 0.6) continue;
+      if ((dx * dir >= -8) && Math.abs(dx) <= reach + o.ext.hw) damage(o, 1, dir);
+    }
+  }
+  /** Un cuadro de la compu peleando: se acerca al rival más cercano y le pega. */
+  function cpuStep(s) {
+    s._ctrl = 'cpu';
+    if (!s.physics) s.enablePhysics(1);
+    const now = performance.now();
+    const foes = E.sprites.filter((o) => o !== s && o.isFighter && o.hp > 0 && o.visible && !o.deleted);
+    const t = foes.sort((a, b) => Math.abs(a.x - s.x) - Math.abs(b.x - s.x))[0];
+    if (!t) return;
+    const dx = t.x - s.x;
+    face(s, dx);
+    if (Math.abs(dx) > s.ext.hw + t.ext.hw + 14) s.vx = Math.sign(dx) * 3.2;
+    else if (now > (s._think || 0)) { s._think = now + 500 + Math.random() * 400; punch(s); }
+    if (t.y > s.y + 40 && s.onGround && Math.random() < 0.03) s.jump(17);
+  }
+  /** Sin energía: el luchador cae y, si queda uno solo en pie, se termina la pelea. */
+  function knockOut(s) {
+    if (s._ko) return;
+    s._ko = true;
+    E.explode(s, '💫', 16); s.visible = false;
+    const alive = E.sprites.filter((o) => o.isFighter && o.hp > 0 && o.visible && !o.deleted);
+    if (alive.length <= 1) {
+      const w = alive[0];
+      if (w && w._ctrl === 'cpu') { api().lose(); E.banner = { text: `💀 Ganó ${w.name}`, color: '#ff6b6b', until: Infinity }; }
+      else { api().win(); if (w) E.banner = { text: `¡Ganó ${w.name}! 🏆`, color: '#ffd93d', until: Infinity }; }
+    }
+  }
+
+  // ---------- preguntas ----------
+  const norm = (x) => String(x ?? '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ');
+
+  // ---------- "que el otro haga…" ----------
+  /** La copia de target que está tocando a s; con '_any_', cualquier objeto que lo toque. */
+  function touchingOne(s, target) {
+    return otherTouching(s, String(target));
+  }
+
   async function act(s, action, other = null) {
     if (action.endsWith('_other') || action === 'hurt_other_boom') {
       const o = other;
@@ -395,8 +453,7 @@ export function createEasy(E, STOP) {
 
     // ---------- pelea ----------
     async fighter(s, ctrl, hp) {
-      s.isFighter = true;
-      s.hpMax = s.hp = num(hp, 10, 1, 99);
+      fighterSetup(s, hp);
       s.enablePhysics(1);
       s.friction = 0.35;
       const keys = ctrl === 'p2' ? { l: 'a', r: 'd', j: 'w', hit: 'f' } : { l: 'left', r: 'right', j: 'up', hit: 'space' };
@@ -404,56 +461,16 @@ export function createEasy(E, STOP) {
       else if (ctrl === 'p2') s.help = 'Jugador 2: A y D caminar · W saltar · F pegar';
       else s.help = 'Lo maneja la compu: ¡ganale!';
       if (ctrl === 'p1') api().setControls('pad');
-      let ready = 0, think = 0;
-      const attack = () => {
-        const now = performance.now();
-        if (now < ready) return;
-        ready = now + 380;
-        s._punchUntil = now + 160;
-        playSound('pop');
-        const dir = s.dir < 0 ? -1 : 1, reach = s.ext.hw + 34;
-        for (const o of [...E.sprites]) {
-          if (o === s || !o.hpMax || o.hp <= 0 || !o.visible || o.deleted) continue;
-          const dx = o.x - s.x;
-          if (Math.abs(o.y - s.y) > s.ext.hh + o.ext.hh * 0.6) continue;
-          if ((dx * dir >= -8) && Math.abs(dx) <= reach + o.ext.hw) damage(o, 1, dir);
-        }
-      };
       for (;;) {
-        if (s.hp <= 0) {
-          E.explode(s, '💫', 16); s.visible = false;
-          const alive = E.sprites.filter((o) => o.isFighter && o.hp > 0 && o.visible && !o.deleted);
-          if (alive.length <= 1) {
-            const w = alive[0];
-            if (w && w._ctrl === 'cpu') { api().lose(); E.banner = { text: `💀 Ganó ${w.name}`, color: '#ff6b6b', until: Infinity }; }
-            else { api().win(); if (w) E.banner = { text: `¡Ganó ${w.name}! 🏆`, color: '#ffd93d', until: Infinity }; }
-          }
-          return;
-        }
-        s._ctrl = ctrl;
-        const now = performance.now();
-        // pequeño empujón hacia adelante mientras pega
-        s.effects.brightness = now < (s._hurtUntil || 0) ? 60 : 0;
-        if (ctrl === 'cpu') {
-          const foes = E.sprites.filter((o) => o !== s && o.isFighter && o.hp > 0 && o.visible && !o.deleted);
-          const t = foes.sort((a, b) => Math.abs(a.x - s.x) - Math.abs(b.x - s.x))[0];
-          if (t) {
-            const dx = t.x - s.x;
-            face(s, dx);
-            if (Math.abs(dx) > s.ext.hw + t.ext.hw + 14) s.vx = Math.sign(dx) * 3.2;
-            else if (now > think) { think = now + 500 + Math.random() * 400; attack(); }
-            if (t.y > s.y + 40 && s.onGround && Math.random() < 0.03) s.jump(17);
-          }
-        } else {
+        if (s.hp <= 0) { knockOut(s); return; }
+        if (ctrl === 'cpu') cpuStep(s);
+        else {
           const dx = (key(keys.r) ? 1 : 0) - (key(keys.l) ? 1 : 0);
           if (dx) { s.vx = dx * 5; face(s, dx); } else if (!s.onGround) s.vx *= 0.85;
           if (key(keys.j) && s.onGround) { playSound('salto'); s.jump(17); }
           const hit = tapped(s, keys.hit) || (ctrl === 'p1' && tapped(s, 'z'));
-          if (hit) attack();
+          if (hit) punch(s);
         }
-        // la piña: el luchador se estira un poquito hacia adelante
-        s.size = s._size0 ??= s.size;
-        if (now < (s._punchUntil || 0)) s.size = s._size0 * 1.12;
         await s.frame();
       }
     },
@@ -465,7 +482,6 @@ export function createEasy(E, STOP) {
       try {
         const q = custom ? { q: String(custom.q || '¿?').slice(0, 120), a: String(custom.a ?? '') } : makeQuestion(topic);
         await s.ask(q.q);
-        const norm = (x) => String(x).trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ');
         if (norm(E.answer) === norm(q.a)) {
           playSound('ganar'); E.explode(s, '✅', 10);
           s.say('¡Muy bien! 🎉');
@@ -530,5 +546,172 @@ export function createEasy(E, STOP) {
     async say(s, text) { await s.sayFor(text, 3); },
     /** Pausa el juego al empezar y explica cómo se juega; arranca al tocar "¡A jugar!". */
     async intro(s, text) { api().intro(text); await s.frame(); },
+    async whenScore(s, action) {
+      if (action === 'next') api().nextLevel();
+      else if (action === 'lose') api().lose();
+      else if (action === 'party') { E.confetti(); playSound('ganar'); api().banner('¡Muy bien! 🎉', 2); }
+      else api().win();
+      await s.frame();
+    },
+
+    // =====================================================================
+    // Piezas de los bloques de Pro en las que se abren las tarjetas.
+    // Cada una es UN paso (no tiene "por siempre" adentro): el bucle lo arma el chico.
+    // =====================================================================
+    /** Camina dx, dy sin atravesar paredes (y empuja cajas); mira hacia donde camina. */
+    walk(s, dx, dy) {
+      dx = num(dx, 0, -200, 200); dy = num(dy, 0, -200, 200);
+      step(s, dx, dy); face(s, dx);
+    },
+    /** Camina n pasos hacia donde mira, sin atravesar paredes. Anota si se chocó (pared o borde). */
+    walkFwd(s, n) {
+      n = num(n, 0, -200, 200);
+      const r = ((90 - s.dir) * Math.PI) / 180;
+      let dx = n * Math.cos(r), dy = n * Math.sin(r);
+      if (Math.abs(dx) < 1e-6) dx = 0;
+      if (Math.abs(dy) < 1e-6) dy = 0;
+      const x0 = s.x, y0 = s.y;
+      step(s, dx, dy);
+      const b = s.bbox(), w = E.world;
+      const edge = (dx < 0 && b.l <= w.minX) || (dx > 0 && b.r >= w.maxX) || (dy < 0 && b.b <= w.minY) || (dy > 0 && b.t >= w.maxY);
+      s._blocked = edge || (n !== 0 && Math.abs(s.x - x0) + Math.abs(s.y - y0) < 0.01);
+    },
+    blocked: (s) => !!s._blocked,
+    /** Se acerca a un objeto (o al dedo) de a v pasos; con walls no atraviesa paredes. */
+    approach(s, target, speed, walls) {
+      const v = num(speed, 2, 0, 60);
+      const p = E.targetPos(String(target), s);
+      if (!p) return;
+      const dx = p.x - s.x, dy = p.y - s.y, d = Math.hypot(dx, dy);
+      if (d <= 2) return;
+      const k = Math.min(1, v / d);
+      if (walls === 'block') step(s, dx * k, dy * k); else s.setPos(s.x + dx * k, s.y + dy * k);
+      face(s, Math.abs(dx) > 2 ? dx : 0);
+    },
+    /** Un paso paseando: va hacia un punto al azar y, al llegar, elige otro. */
+    wanderStep(s, speed) {
+      const v = num(speed, 3, 0, 60);
+      if (!s._goal || Math.hypot(s._goal.x - s.x, s._goal.y - s.y) <= v) s._goal = randomInView(40);
+      const dx = s._goal.x - s.x, dy = s._goal.y - s.y, d = Math.hypot(dx, dy) || 1;
+      s.setPos(s.x + (dx / d) * v, s.y + (dy / d) * v); face(s, dx);
+    },
+    /** ¿Se fue de lo que se ve por abajo / por la izquierda? */
+    outOf(s, side) {
+      const b = s.bbox(), vw = E.view;
+      return side === 'left' ? b.r < vw.minX : b.t < vw.minY;
+    },
+    /** Vuelve a entrar por arriba (en un lugar al azar) o por la derecha. */
+    reenter(s, side) {
+      const vw = E.view, { hw, hh } = s.ext;
+      if (side === 'right') s.x = vw.maxX + hw;
+      else s.setPos(rand(vw.minX + hw, vw.maxX - hw), vw.maxY + hh);
+    },
+    /** Aparece en un lugar al azar de lo que se ve: arriba, a la derecha o en cualquier lugar. */
+    place(s, where) {
+      const vw = E.view, p = randomInView(30), { hw, hh } = s.ext;
+      if (where === 'top') s.setPos(p.x, vw.maxY - hh);
+      else if (where === 'right') s.setPos(vw.maxX - hw, p.y);
+      else s.setPos(p.x, p.y);
+      s.vx = 0; s.vy = 0;
+      if (s.isClone) s.home = { x: s.x, y: s.y };
+    },
+    goHome(s) { s.setPos(s.home.x, s.home.y); s.vx = 0; s.vy = 0; },
+    vanish,
+    /** Parpadea unos segundos sin que lo lastimen; el programa sigue enseguida. */
+    blink(s, secs) { blink(s, num(secs, 1, 0, 30)).catch(() => {}); },
+    safe: (s) => !!s._safe,
+    /** Un saltito: con física salta; sin física sube y baja sin activarla. */
+    async hop(s, f) {
+      const j = num(f, 14, 0, 40);
+      if (s.physics) { s.jump(j); return; }
+      const y0 = s.y;
+      for (let i = 0; i < 16; i++) { s.y = y0 + Math.sin((i / 15) * Math.PI) * j * 3; await s.frame(); }
+      s.y = y0;
+    },
+    /** Impulso hacia arriba (trampolín). Sin física, sube de golpe. */
+    launch(s, f) {
+      const v = num(f, 24, 0, 40);
+      if (s.physics) { s.vy = v; s.onGround = false; } else s.y += v * 2.5;
+    },
+    /** Sale rebotado para atrás, lejos del que lo golpeó. */
+    knockback(s) {
+      if (!s.physics) return;
+      const by = s._by;
+      s.vy = 9; s.vx = (by && by.x > s.x ? -1 : 1) * 7; s.onGround = false;
+    },
+    /** Se teletransporta a un lugar libre (sin paredes ni otros objetos encima). */
+    teleport(s) {
+      const a0 = s.bbox();
+      for (let i = 0; i < 40; i++) {
+        const p = randomInView(40);
+        s.setPos(p.x, p.y);
+        const a = s.bbox();
+        const busy = E.sprites.some((o) => o !== s && o !== s._by && o.visible && !o.deleted && !o.isShot && overlap(a, o.bbox()));
+        if (!busy && !(s._by && overlap(a, s._by.bbox()))) break;
+      }
+      s.vx = 0; s.vy = 0;
+      return a0;
+    },
+    /** Caminar con física: con velocidad 0 frena; en el hielo cuesta arrancar y frenar. */
+    walkPhys(s, speed) {
+      const v = num(speed, 0, -40, 40);
+      if (!s.physics) s.enablePhysics(1);
+      if (s.onIce) { if (v) { s.vx += (v - s.vx) * 0.06; face(s, v); } }
+      else if (v) { s.vx = v; face(s, v); } else if (!s.onGround) s.vx *= 0.85;
+    },
+    /** Un disparo que sale de este objeto. */
+    shoot(s, emoji, where) {
+      if (!s.visible) return;
+      const e = String(emoji || '💨').slice(0, 8), sp = 12;
+      if (where === 'up') E.spawnShot(s, e, 0, sp);
+      else E.spawnShot(s, e, s.dir < 0 ? -sp : sp, 0);
+    },
+    removeShot(s) { E.removeShotsTouching(s); },
+    // pelea
+    beFighter(s, hp) { fighterSetup(s, hp); },
+    punch,
+    cpu: cpuStep,
+    ko: knockOut,
+    hp: (s) => (s.hpMax ? s.hp : 0),
+    hitMe(s) { damage(s, 1, 0); },
+    heal(s, n) {
+      const k = num(n, 3, 0, 99);
+      if (s.hpMax) s.hp = Math.min(s.hpMax, s.hp + k); else api().addLives(1);
+    },
+    /** Pasar de nivel por una puerta: la puerta se abre y entra el que la tocó. */
+    door(s, target) {
+      const other = touchingOne(s, target);
+      const [door, who] = other && s.physics && !other.physics ? [other, s] : [s, other];
+      api().nextLevel(door, who);
+    },
+    /**
+     * "Que el otro haga…": corre los bloques de adentro sobre la copia de target que está tocando a s.
+     * Si ese otro desaparece en el medio, sigue el programa de s.
+     */
+    async as(s, target, fn) {
+      const o = touchingOne(s, target);
+      if (!o) return;
+      o._by = s;
+      try { await fn(o); } catch (e) { if (e !== STOP || !o.deleted || s.deleted) throw e; }
+      finally { if (o._by === s) o._by = null; }
+    },
+    // preguntas
+    async askTopic(s, topic) {
+      const q = makeQuestion(String(topic));
+      E.expected = q.a;
+      await s.ask(q.q);
+    },
+    async askCustom(s, q, a) {
+      E.expected = String(a ?? '');
+      await s.ask(String(q ?? '¿?').slice(0, 120));
+    },
+    right: () => norm(E.answer) === norm(E.expected),
+    expected: () => E.expected ?? '',
+    // reglas
+    /** Las vidas con las que se empieza (al pasar de nivel se siguen con las que quedaban). */
+    startLives(n) {
+      if (E.livesSet) return;
+      api().setLives(num(n, 3, 1, 99)); E.livesSet = true;
+    },
   };
 }

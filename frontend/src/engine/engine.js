@@ -32,6 +32,18 @@ const worldOf = (p) => {
   const { w, h } = stageSize(p);
   return { minX: -W / 2, maxX: -W / 2 + W * w, minY: -H / 2, maxY: -H / 2 + H * h };
 };
+const KEY_LABEL = { left: '⬅️', right: '➡️', up: '⬆️', down: '⬇️', space: 'ESPACIO' };
+/** Cómo se maneja un objeto, sacado de su programa (para el cartel del principio). */
+function helpFromCode(code) {
+  if (code.includes('E.ez.cpu(') || code.includes('E.ez.fighter(s, "cpu"')) return 'Lo maneja la compu: ¡ganale!';
+  const keys = [...new Set([...code.matchAll(/E\.keyDown\("([a-z0-9]+)"|E\.on\("key:([a-z0-9]+)"/g)].map((m) => m[1] || m[2]))];
+  const order = ['left', 'right', 'up', 'down', 'space'];
+  keys.sort((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99));
+  const parts = [];
+  if (keys.length) parts.push(`teclas ${keys.map((k) => KEY_LABEL[k] || k.toUpperCase()).join(' ')}`);
+  if (/E\.ez\.approach\(s, "_pointer_"/.test(code)) parts.push('👆 seguí con el dedo o el mouse');
+  return parts.join(' · ');
+}
 const wrapDir = (d) => {
   let r = ((((d + 180) % 360) + 360) % 360) - 180;
   if (r === -180) r = 180;
@@ -296,7 +308,7 @@ export class Engine {
 
   resetWorldState() {
     this.background = this.design?.background || 'cielo';
-    this.livesSet = false; this.pendingLevel = null; this.levelSeq = null; this.iris = null;
+    this.livesSet = false; this.expected = ''; this.pendingLevel = null; this.levelSeq = null; this.iris = null;
     this.score = 0; this.lives = 3; this.level = 1;
     this.hud = { score: false, lives: false, level: false };
     this.banner = null; this.flashColor = null; this.flashUntil = 0;
@@ -478,6 +490,7 @@ export class Engine {
         this.cb.onError?.(`Error en ${all.find((s) => s.id === tid)?.name}: ${e.message}`);
       }
     }
+    this.helpFor = new Map(Object.entries(codes).map(([tid, code]) => [tid, helpFromCode(code)]));
     this.running = true;
     this.cb.onRunChange?.(true);
     this.cb.onControls?.(this.controls);
@@ -602,8 +615,9 @@ export class Engine {
   /** Qué teclas usa cada personaje que maneja alguien (lo anotan las tarjetas de jugador). */
   introLines() {
     return this.sprites
-      .filter((s) => s.help && s.visible && !s.deleted && !s.isClone)
-      .map((s) => ({ who: s.name, costume: s.costumes[s.costume], help: s.help }));
+      .map((s) => ({ s, help: s.help || this.helpFor?.get(s.templateId) }))
+      .filter(({ s, help }) => help && s.visible && !s.deleted && !s.isClone)
+      .map(({ s, help }) => ({ who: s.name, costume: s.costumes[s.costume], help }));
   }
   /** Sale de la pausa del principio: recién ahí arranca el juego (y el tiempo). */
   beginPlay() {
@@ -937,7 +951,7 @@ export class Engine {
         const na = Number(a), nb = Number(b);
         const numeric = a !== '' && b !== '' && Number.isFinite(na) && Number.isFinite(nb);
         const x = numeric ? na : String(a).toLowerCase(), y = numeric ? nb : String(b).toLowerCase();
-        return { lt: x < y, gt: x > y, eq: x === y, ne: x !== y }[op] ?? false;
+        return { lt: x < y, gt: x > y, eq: x === y, ne: x !== y, ge: x >= y, le: x <= y }[op] ?? false;
       },
       fn: (f, a) => ({ abs: Math.abs(a), sqrt: Math.sqrt(Math.max(0, a)), sin: +Math.sin((a * Math.PI) / 180).toFixed(10),
         cos: +Math.cos((a * Math.PI) / 180).toFixed(10), floor: Math.floor(a), ceil: Math.ceil(a) }[f] ?? 0),
@@ -949,12 +963,23 @@ export class Engine {
       speak: (t) => speak(fmt(t)),
       setVolume: (v) => setVolume(v),
       stopAll: () => E.halt(),
-      keyDown: (k) => (k === 'any' ? E.keys.size > 0 : E.keys.has(k)),
+      // con s: también cuenta un toque más rápido que un cuadro (se apretó y se soltó en el medio)
+      keyDown: (k, s) => {
+        if (k === 'any') return E.keys.size > 0;
+        if (!s) return E.keys.has(k);
+        const n = E.keyTaps[k] || 0, seen = (s._taps ||= {});
+        const was = seen[k] ?? n;
+        seen[k] = n;
+        return E.keys.has(k) || n > was;
+      },
       get pointer() { return E.pointer; },
       timer: () => +((performance.now() - E.timerStart) / 1000).toFixed(2),
       resetTimer: () => { E.timerStart = performance.now(); },
       get answer() { return E.answer; },
-      countOf: (t) => E.sprites.filter((s) => s.templateId === t && s.isClone).length,
+      countOf: (t, me) => {
+        const id = t === '_self_' && me ? me.templateId : t;
+        return E.sprites.filter((s) => s.templateId === id && s.isClone).length;
+      },
       tilt: (axis) => Math.round(E.tiltXY[axis] || 0),
       explode: (s, e) => E.explode(s, e),
       confetti: () => E.confetti(),
@@ -1085,6 +1110,9 @@ export class Engine {
       s.onIce = false;
       const { hw, hh } = s.ext;
       const prevBottom = s.y - hh;
+      // en el primer cuadro, si quedó medio hundido en un piso (lo pusieron un poco bajo), se apoya arriba
+      const first = s._physRun !== this.runId;
+      s._physRun = this.runId;
       s.vy = clamp(s.vy - s.gravity, -40, 40);
       s.vx = clamp(s.vx, -40, 40);
       let nx = s.x + s.vx;
@@ -1106,7 +1134,7 @@ export class Engine {
         const overlapX = nx + hw * 0.7 > pb.l - mv.x && nx - hw * 0.7 < pb.r - mv.x;
         if (!overlapX) continue;
         // aterrizar arriba de la plataforma (y viajar con ella si se mueve)
-        if (s.vy <= 0 && prevBottom >= pb.t - mv.y - 1 && ny - hh <= pb.t) {
+        if (s.vy <= 0 && (prevBottom >= pb.t - mv.y - 1 || (first && s.y > pb.t)) && ny - hh <= pb.t) {
           ny = pb.t + hh;
           s.vy = Math.abs(s.vy) > 2.5 ? -s.vy * s.bounciness : 0;
           s.onGround = true;
@@ -1228,13 +1256,18 @@ export class Engine {
     c.save();
     if (onPen) this.penTransform(c);
     c.translate(W / 2 + s.x, H / 2 - s.y);
+    const now = performance.now();
+    // la piña: el luchador se estira un poquito hacia adelante
+    if (!onPen && now < (s._punchUntil || 0)) c.scale(1.12, 1.12);
     const prof = s.profile;
     if (s.rotation === 'all') c.rotate(((s.dir - 90) * Math.PI) / 180);
     else if (s.rotation === 'lr' && (s.anim.facing < 0) !== LEFT_FACING.has(s.costumes[s.costume])) c.scale(-1, 1);
     c.globalAlpha = 1 - clamp(s.effects.ghost, 0, 100) / 100;
     const f = [];
     if (s.effects.color) f.push(`hue-rotate(${(s.effects.color * 3.6) % 360}deg)`);
-    if (s.effects.brightness) f.push(`brightness(${clamp(100 + s.effects.brightness, 0, 300)}%)`);
+    // un golpe recibido lo hace brillar un instante
+    const bright = s.effects.brightness + (!onPen && now < (s._hurtUntil || 0) ? 60 : 0);
+    if (bright) f.push(`brightness(${clamp(100 + bright, 0, 300)}%)`);
     if (f.length) c.filter = f.join(' ');
     if (s.art) {
       drawArt(c, s.costumes[s.costume], fs, performance.now() / 1000 + (s.seed || 0), Infinity, s.sw, s.sh);

@@ -29,6 +29,19 @@ superpoderes, pensada para usarse cómodamente en **tablet y celular**.
   **Clic derecho** sobre un objeto del escenario (en modo edición): menú para copiarlo o eliminarlo.
   Trae 5 juegos de ejemplo armados solo con súper bloques. En modo Pro los súper bloques siguen disponibles en la última categoría
   y los dos tipos de bloques se pueden mezclar.
+  - **Las tarjetas se abren 🔍**: al soltar un súper bloque en la zona de trabajo se convierte en los **bloques de verdad**
+    que hacen eso (eventos, "por siempre", "si", teclas, puntos…), con un globito 💬 que explica qué hace. Así se ve
+    cómo está hecho cada comportamiento y se puede cambiar por dentro. Las piezas 🧰, los juegos medio armados y los
+    ejemplos también vienen abiertos. Las tarjetas de proyectos viejos siguen andando y se abren desde su menú
+    ("🔍 Abrir la tarjeta") o con clic derecho en el fondo → "🔍 Abrir todas las tarjetas". La conversión está en
+    `frontend/src/blocks/expand.js`; para eso hay bloques Pro de nivel medio (caminar sin atravesar paredes, pegar
+    una piña, quedar K.O., "👉 que el otro haga…", preguntar una cuenta, parpadear, desaparecer…).
+  - La cuenta regresiva usa una **variable de verdad** ("⏱️ tiempo"), que se ve en pantalla, y la tarjeta
+    "🔢 cuando los puntos llegan a N →" muestra cómo el juego guarda y compara números.
+- **🎯 Desafíos** (botón arriba de los bloques, en ❓ Ayuda y en "Programar" del modo Fácil): cosas que las tarjetas
+  no hacen solas (monedas que valen doble, "si tenés 3 vidas…", un contador con una variable, turbo con una tecla,
+  "repetir 10 veces" crear clones, un enemigo que se enoja con los puntos…). Cada uno tiene una pista y, algunos,
+  "Mostrame cómo"; se marcan solos con ✅ cuando el proyecto ya tiene los bloques que lo resuelven.
 - **Eventos potentes**: al chocar con otro objeto, al tocar un objeto, al tocar el escenario, mensajes, clones.
 - **Niveles 🏁**: en Objetos → Niveles se agregan niveles (cada uno es una copia editable del anterior, con sus
   objetos, fondo y tamaño). Se pasa al siguiente con el bloque “pasar al siguiente nivel”, o en el modo Fácil con la

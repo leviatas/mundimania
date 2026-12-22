@@ -11,6 +11,10 @@ import { BLOCKS as PRO_BLOCKS, CATEGORIES, EASY_BLOCKS, EASY_CATEGORIES, VARIABL
 import { DOCS, helpBus } from './docs.js';
 import { GENRES } from '../kits/genres.js';
 import { registry } from './registry.js';
+import { isCard } from './expand.js';
+
+/** El editor se anota acá para abrir tarjetas desde el menú del bloque. */
+export const cardBus = { open: null };
 
 Blockly.setLocale(Es);
 // Textos de variables más amigables
@@ -85,6 +89,26 @@ export function registerBlocks() {
     });
   }
 
+  // Tarjetas viejas (de proyectos de antes): se pueden abrir para ver sus bloques
+  if (!reg.getItem('mundi_open_card')) {
+    reg.register({
+      id: 'mundi_open_card',
+      scopeType: Blockly.ContextMenuRegistry.ScopeType.BLOCK,
+      displayText: '🔍 Abrir la tarjeta (ver sus bloques)',
+      preconditionFn: (scope) => (isCard(scope.block?.type) && !scope.block.isInFlyout && cardBus.open ? 'enabled' : 'hidden'),
+      callback: (scope) => cardBus.open?.(scope.block),
+      weight: -9,
+    });
+    reg.register({
+      id: 'mundi_open_all_cards',
+      scopeType: Blockly.ContextMenuRegistry.ScopeType.WORKSPACE,
+      displayText: '🔍 Abrir todas las tarjetas',
+      preconditionFn: (scope) => (cardBus.open && scope.workspace?.getTopBlocks(false).some((b) => isCard(b.type)) ? 'enabled' : 'hidden'),
+      callback: (scope) => scope.workspace.getTopBlocks(true).filter((b) => isCard(b.type)).forEach((b) => cardBus.open?.(b)),
+      weight: -9,
+    });
+  }
+
   for (const d of BLOCKS) javascriptGenerator.forBlock[d.type] = d.gen;
   Object.assign(javascriptGenerator.forBlock, VARIABLE_GENERATORS);
 }
@@ -112,7 +136,7 @@ export function buildToolbox(compact = false, mode = 'pro') {
       contents: [
         { kind: 'button', text: `🎮 Empezar un juego de ${g.name.toLowerCase()} ya armado`, callbackKey: `kit:${g.id}:start` },
         { kind: 'button', text: `🧰 Agregar piezas de ${g.name.toLowerCase()}`, callbackKey: `kit:${g.id}:pieces` },
-        { kind: 'label', text: 'Tarjetas para tus objetos 👇' },
+        { kind: 'label', text: 'Tarjetas: al soltarlas se abren en bloques 🔍👇' },
         ...g.cards.filter((c) => byType[c.type]).map((c) => ({ ...toolboxBlock(byType[c.type]), ...(Object.keys(c.fields || {}).length ? { fields: c.fields } : {}) })),
       ],
     }));
@@ -122,12 +146,13 @@ export function buildToolbox(compact = false, mode = 'pro') {
     const code = {
       kind: 'category', name: label('🔁', 'Programar: si, repetir', 'Programar'), colour: '#FFAB19',
       contents: [
-        ...group('1️⃣ Cuándo empieza 👇', ['ev_flag', 'ev_key', 'ev_tap', 'ev_hit']),
-        ...group('2️⃣ Decidir y repetir 👇', ['ct_if', 'ct_if_else', 'ct_repeat', 'ct_for', 'ct_while', 'ct_repeat_until', 'ct_forever', 'ct_wait']),
-        ...group('3️⃣ Preguntas para el “si” y el “mientras” 👇', ['se_key', 'se_touching', 'ph_on_ground', 'op_compare', 'op_and', 'op_or', 'op_not']),
-        ...group('4️⃣ Qué hacer 👇', ['mo_move', 'mo_change_x', 'mo_change_y', 'mo_turn_right', 'lo_say_secs', 'ph_jump', 'so_play',
-          'lo_costume_next', 'gm_score_change', 'gm_lives_change', 'fx_explode', 'gm_level_next', 'gm_win', 'gm_lose']),
-        ...group('5️⃣ Números 👇', ['gm_score', 'gm_lives', 'mo_x', 'mo_y', 'op_random', 'op_math']),
+        { kind: 'button', text: '🎯 Desafíos: cosas que las tarjetas no hacen', callbackKey: 'challenges' },
+        ...group('1️⃣ Cuándo empieza 👇', ['ev_flag', 'ev_start', 'ev_key', 'ev_tap', 'ev_hit']),
+        ...group('2️⃣ Decidir y repetir 👇', ['ct_if', 'ct_if_else', 'ct_repeat', 'ct_for', 'ct_while', 'ct_repeat_until', 'ct_forever', 'ct_wait', 'ct_wait_until']),
+        ...group('3️⃣ Preguntas para el “si” y el “mientras” 👇', ['se_key', 'se_touching', 'ph_on_ground', 'se_blocked', 'op_compare', 'op_and', 'op_or', 'op_not']),
+        ...group('4️⃣ Qué hacer 👇', ['mo_walk_xy', 'mo_move', 'mo_change_x', 'mo_change_y', 'mo_turn_right', 'lo_say_secs', 'ph_walk', 'ph_jump', 'so_play',
+          'lo_costume_next', 'gm_score_change', 'gm_lives_change', 'fx_explode', 'lo_vanish', 'ct_tell', 'gm_level_next', 'gm_win', 'gm_lose']),
+        ...group('5️⃣ Números: puntos, vidas y más 👇', ['gm_score', 'gm_lives', 'gm_hp', 'mo_x', 'mo_y', 'op_random', 'op_math']),
       ],
     };
     const vars = { kind: 'category', name: label('📦', 'Variables', 'Variables'), colour: '#FF8C1A', custom: 'VARIABLE' };
@@ -139,7 +164,9 @@ export function buildToolbox(compact = false, mode = 'pro') {
   }
   const contents = CATEGORIES.map((c) => cat(c, PRO_BLOCKS.filter((d) => d.cat === c.id)));
   contents.splice(7, 0, { kind: 'category', name: label('📦', 'Variables', 'Variables'), colour: '#FF8C1A', custom: 'VARIABLE' });
-  contents.push(cat({ icon: '⭐', name: 'Súper bloques', short: 'Súper', colour: '#FF7A45' }, EASY_BLOCKS));
+  const ezCat = cat({ icon: '⭐', name: 'Súper bloques', short: 'Súper', colour: '#FF7A45' }, EASY_BLOCKS);
+  ezCat.contents.unshift({ kind: 'label', text: 'Atajos: al soltarlos se abren en bloques 🔍' });
+  contents.push(ezCat);
   return { kind: 'categoryToolbox', contents };
 }
 

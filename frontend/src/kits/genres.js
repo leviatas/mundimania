@@ -4,6 +4,7 @@
 //  - starter: un juego "medio armado" hecho con esas piezas, para completarlo
 // En las tarjetas de las piezas, "@player" se reemplaza por el jugador del proyecto.
 import { uid } from '../project.js';
+import { expandState } from '../blocks/expand.js';
 
 const card = (type, fields = {}) => ({ type, fields });
 const P = '@player';
@@ -275,15 +276,41 @@ export const GENRES = [
 export const genreById = (id) => GENRES.find((g) => g.id === id) || GENRES[0];
 
 // ---------- armar objetos a partir de las piezas ----------
-const cardsWorkspace = (cards) => (cards.length ? {
+/** Los programas de una pieza: sus tarjetas ya abiertas en bloques de verdad. */
+const cardsWorkspace = (cards) => (cards.length ? expandState({
   blocks: { languageVersion: 0, blocks: cards.map((c, i) => ({ type: c.type, x: 20, y: 20 + i * 90, ...(Object.keys(c.fields || {}).length ? { fields: { ...c.fields } } : {}) })) },
-} : null);
+}).state : null);
 
-/** ¿Cuál es el jugador? El que tiene una tarjeta de jugador (o el primero). */
+/** Bloques que solo usa el que maneja alguien: teclas, seguir al dedo (o una tarjeta de jugador sin abrir). */
+function isPlayerBlock(b) {
+  if (b.type === 'ez_player' || b.type === 'ez_platformer') return true;
+  if (b.type === 'ez_fighter') return b.fields?.CTRL !== 'cpu';
+  if (b.type === 'se_key') return true;
+  if (b.type === 'mo_approach' && b.fields?.TARGET === '_pointer_') return true;
+  return false;
+}
+function hasPlayerBlock(b) {
+  if (!b || typeof b !== 'object') return false;
+  if (b.type && isPlayerBlock(b)) return true;
+  return Object.values(b).some((v) => (Array.isArray(v) ? v.some(hasPlayerBlock) : hasPlayerBlock(v)));
+}
+
+/** ¿Cuál es el jugador? El que se maneja con teclas o con el dedo (o el primero). */
 export function findPlayerId(sprites) {
-  const kinds = new Set(['ez_player', 'ez_platformer', 'ez_fighter']);
-  const has = (s) => (s.blocks?.blocks?.blocks || []).some((b) => kinds.has(b.type) && !(b.type === 'ez_fighter' && b.fields?.CTRL === 'cpu'));
+  const has = (s) => hasPlayerBlock(s.blocks?.blocks?.blocks || []);
   return (sprites.find(has) || sprites[0])?.id || null;
+}
+
+/** Las variables que usan los bloques de estos objetos (p. ej. "⏱️ tiempo" de la cuenta regresiva). */
+export function variablesIn(sprites) {
+  const out = new Set();
+  const walk = (o) => {
+    if (!o || typeof o !== 'object') return;
+    if (o.fields?.VAR?.name) out.add(o.fields.VAR.name);
+    Object.values(o).forEach(walk);
+  };
+  sprites.forEach((s) => walk(s.blocks?.blocks));
+  return [...out];
 }
 
 function resolve(cards, playerId) {
@@ -327,6 +354,6 @@ export function makeStarter(genre) {
   }
   return {
     version: 1, mode: 'facil', genre: g.id, title: g.starter.title, author: '', background: g.starter.background,
-    variables: [], controls: 'auto', sprites,
+    variables: variablesIn(sprites), controls: 'auto', sprites,
   };
 }

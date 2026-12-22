@@ -518,7 +518,10 @@ const STRETCH = {
   piso: 'wh', suelo: 'wh', piedra: 'wh', hielo: 'wh', madera: 'w', nube: 'w',
   ladrillo: 'wh', pared: 'wh', lava: 'wh', agua: 'wh', pinchos: 'w',
 };
-export const stretchOf = (costume) => (typeof costume === 'string' && costume[0] === '#' && STRETCH[costume.slice(1)]) || '';
+/** Emojis que también se estiran (se agranda el dibujo, a lo largo y a lo alto). */
+const STRETCH_EMOJI = { '🚪': 'wh' };
+export const stretchOf = (costume) => (typeof costume !== 'string' ? ''
+  : costume[0] === '#' ? STRETCH[costume.slice(1)] || '' : STRETCH_EMOJI[costume] || '');
 export const STRETCH_LIMITS = { w: [0.3, 12], h: [0.4, 8] };
 
 /** Devuelve la pieza si el disfraz es un dibujo ("#piso"), o null si es un emoji. */

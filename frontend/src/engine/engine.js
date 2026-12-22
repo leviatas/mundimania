@@ -89,7 +89,10 @@ class Sprite {
   /** Pieza dibujada ("#piso", "#moneda"…) o null si el disfraz es un emoji. */
   get art() { return artOf(this.costumes[this.costume]); }
   /** '' si no se puede estirar; 'w' a lo largo; 'wh' a lo largo y a lo alto. */
-  get stretch() { return stretchOf(this.costumes[this.costume]); }
+  get stretch() {
+    const st = stretchOf(this.costumes[this.costume]);
+    return st && !this.art && this.profile ? '' : st; // un emoji con cuerpo dibujado no se estira
+  }
   /** Media anchura y media altura de la figura (con cuerpo, si tiene). */
   get ext() {
     const a = this.art;
@@ -98,7 +101,10 @@ class Sprite {
       return { hw: (a.w * fs * (st.includes('w') ? this.sw : 1)) / 2, hh: (a.h * fs * (st.includes('h') ? this.sh : 1)) / 2 };
     }
     const p = this.profile;
-    if (!p) { const h = this.half; return { hw: h, hh: h }; }
+    if (!p) {
+      const h = this.half, st = this.stretch;
+      return { hw: h * (st.includes('w') ? this.sw : 1), hh: h * (st.includes('h') ? this.sh : 1) };
+    }
     const fs = (BASE_FONT * this.size) / 100, e = bodyExtents(p);
     return { hw: e.hw * fs * 0.92, hh: e.hh * fs * 0.92 };
   }
@@ -682,18 +688,20 @@ export class Engine {
   /** Estira el piso hacia el punto p dejando quieto el borde de enfrente. */
   resizeTo(r, p) {
     const s = r.s, a = s.art;
-    if (!a) return;
-    const fs = (BASE_FONT * s.size) / 100, [wMin, wMax] = STRETCH_LIMITS.w, [hMin, hMax] = STRETCH_LIMITS.h;
+    if (!s.stretch) return;
+    // tamaño sin estirar: el de la pieza dibujada o, en un emoji (la puerta), el cuadrado del emoji
+    const fs = (BASE_FONT * s.size) / 100, bw = a ? a.w * fs : s.half * 2, bh = a ? a.h * fs : s.half * 2;
+    const [wMin, wMax] = STRETCH_LIMITS.w, [hMin, hMax] = STRETCH_LIMITS.h;
     const round = (v) => Math.round(v * 100) / 100;
     if (r.edge === 'r' || r.edge === 'l') {
       const want = r.edge === 'r' ? p.x - r.l : r.r - p.x;
-      s.sw = round(clamp(want / (a.w * fs), wMin, wMax));
-      const w = a.w * fs * s.sw;
+      s.sw = round(clamp(want / bw, wMin, wMax));
+      const w = bw * s.sw;
       s.setPos(Math.round(r.edge === 'r' ? r.l + w / 2 : r.r - w / 2), s.y);
     } else {
       const want = r.edge === 't' ? p.y - r.b : r.t - p.y;
-      s.sh = round(clamp(want / (a.h * fs), hMin, hMax));
-      const h = a.h * fs * s.sh;
+      s.sh = round(clamp(want / bh, hMin, hMax));
+      const h = bh * s.sh;
       s.setPos(s.x, Math.round(r.edge === 't' ? r.b + h / 2 : r.t - h / 2));
     }
   }
@@ -723,6 +731,7 @@ export class Engine {
       pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, z: this.editZoom, fx: m.fx, fy: m.fy };
     };
     this._onDown = (ev) => {
+      if (ev.pointerType === 'mouse' && ev.button === 2) return; // el clic derecho abre el menú (contextmenu)
       audioUnlock();
       touches.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
       const p = this.toStage(ev);
@@ -853,8 +862,18 @@ export class Engine {
         drag = null;
       }
     };
+    // clic derecho sobre un objeto (modo edición): menú para copiarlo o borrarlo
+    this._onMenu = (ev) => {
+      ev.preventDefault();
+      if (this.running || !this.editable || drag || resize || pan || pinch) return;
+      const s = this.spriteAt(this.toStage(ev));
+      if (!s) return;
+      this.cb.onSelect?.(s.templateId);
+      this.cb.onSpriteMenu?.(s.templateId, ev.clientX, ev.clientY);
+    };
     c.addEventListener('pointerdown', this._onDown);
     c.addEventListener('pointermove', this._onMove);
+    c.addEventListener('contextmenu', this._onMenu);
     c.addEventListener('wheel', this._onWheel, { passive: false });
     window.addEventListener('pointerup', this._onUp);
     window.addEventListener('pointercancel', this._onUp);
@@ -866,6 +885,7 @@ export class Engine {
     this.canvas.removeEventListener('pointerdown', this._onDown);
     this.canvas.removeEventListener('pointermove', this._onMove);
     this.canvas.removeEventListener('wheel', this._onWheel);
+    this.canvas.removeEventListener('contextmenu', this._onMenu);
     window.removeEventListener('pointerup', this._onUp);
     window.removeEventListener('pointercancel', this._onUp);
   }
@@ -1225,6 +1245,8 @@ export class Engine {
     if (!onPen && this.sprites.length < 120) {
       c.shadowColor = 'rgba(20,20,60,.28)'; c.shadowBlur = fs * 0.12; c.shadowOffsetY = fs * 0.05;
     }
+    const st = s.stretch; // la puerta estirada: el emoji se agranda a lo largo y a lo alto
+    if (st) c.scale(st.includes('w') ? s.sw : 1, st.includes('h') ? s.sh : 1);
     c.font = `${fs}px ${EMOJI_FONT}`;
     c.textAlign = 'center';
     c.textBaseline = 'middle';

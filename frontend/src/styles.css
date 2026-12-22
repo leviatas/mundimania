@@ -641,3 +641,16 @@ button.card .card-title { padding-bottom: 10px; }
 .stage-undo button { width: 40px; height: 38px; border-radius: 10px; border: 2px solid var(--line); background: #fff; font-size: 18px; font-weight: 900; }
 .stage-undo button:disabled { opacity: .35; }
 .stage-undo button:active:not(:disabled) { background: var(--bg); }
+
+/* menú del clic derecho sobre un objeto del escenario */
+.sprite-menu {
+  position: fixed; z-index: 60; min-width: 150px; padding: 6px; display: flex; flex-direction: column; gap: 2px;
+  background: #fff; border-radius: 12px; box-shadow: 0 8px 28px rgba(20,20,60,.28); border: 1px solid #e3e3f0;
+}
+.sprite-menu button {
+  text-align: left; padding: 8px 12px; border: 0; border-radius: 8px; background: none; cursor: pointer;
+  font-weight: 700; color: #2b2b45;
+}
+.sprite-menu button:hover:not(:disabled), .sprite-menu button:focus-visible { background: #eef0ff; outline: none; }
+.sprite-menu button.danger { color: #d33b3b; }
+.sprite-menu button:disabled { opacity: .45; cursor: default; }

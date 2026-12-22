@@ -40,6 +40,10 @@ const q = {
   token: db.prepare(`SELECT edit_token_hash FROM projects WHERE id = ?`),
   update: db.prepare(`UPDATE projects SET title = ?, author = ?, data = ?, thumbnail = ?, shared = ?,
                       updated_at = datetime('now') WHERE id = ?`),
+  // guardado automático: no cambia si está publicado y, si no llega imagen, deja la que tenía
+  autosave: db.prepare(`UPDATE projects SET title = ?, author = ?, data = ?, thumbnail = COALESCE(?, thumbnail),
+                        updated_at = datetime('now') WHERE id = ?`),
+  shared: db.prepare(`SELECT shared FROM projects WHERE id = ?`),
   del: db.prepare(`DELETE FROM projects WHERE id = ?`),
   gallery: db.prepare(`SELECT id, title, author, thumbnail, likes, plays, updated_at FROM projects
                        WHERE shared = 1 ORDER BY updated_at DESC LIMIT ? OFFSET ?`),
@@ -225,6 +229,13 @@ async function handle(req, res) {
     const body = await readBody(req);
     const data = validData(body.data);
     if (!data) return send(res, 400, { error: 'invalid_project' });
+    if (body.autosave) {
+      const shared = !!q.shared.get(id)?.shared;
+      const bad = GALLERY_ENABLED && shared && blockedField(body);
+      if (bad) return send(res, 400, { error: 'blocked_name', ...bad });
+      q.autosave.run(clean(body.title, 60) || 'Sin título', clean(body.author, 30), data, validThumb(body.thumbnail), id);
+      return send(res, 200, { id, shared });
+    }
     const bad = GALLERY_ENABLED && body.shared && blockedField(body);
     if (bad) return send(res, 400, { error: 'blocked_name', ...bad });
     q.update.run(clean(body.title, 60) || 'Sin título', clean(body.author, 30), data,

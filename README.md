@@ -64,6 +64,8 @@ cloudflared Túnel de Cloudflare (perfil "tunnel") → publica "web" en Internet
   y la galería se puede apagar con `GALLERY_ENABLED=false`.
   Para publicar en la comunidad hay nombres que no se permiten (en el título, el apodo o los nombres de los objetos);
   se pueden sumar más con `BLOCKED_NAMES=nombre1,nombre2` en el `.env`.
+- **Guardado automático en la nube**: cada 10 minutos, si hubo cambios, el proyecto se guarda solo (si todavía no estaba
+  en la nube se guarda sin publicar; si ya estaba publicado, sigue publicado). No se guarda mientras se está jugando.
 
 ## Desarrollo local
 

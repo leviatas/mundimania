@@ -101,6 +101,11 @@ export default function App() {
     window.addEventListener('pointercancel', up);
   };
   useEffect(() => { localStorage.setItem('mundimania:stageScale', String(stageScale)); }, [stageScale]);
+  // 🔒 candado de los bloques: trabados no se mueven ni se borran (para recorrer el código sin desarmarlo)
+  const [locked, setLocked] = useState(() => localStorage.getItem('mundimania:lockBlocks') === '1');
+  useEffect(() => {
+    if (locked) localStorage.setItem('mundimania:lockBlocks', '1'); else localStorage.removeItem('mundimania:lockBlocks');
+  }, [locked]);
   // con los paneles intercambiados (modo Fácil): alto del escenario; se puede bajar hasta que de los bloques quede solo la barra
   const [swapStageH, setSwapStageH] = useState(() => {
     const v = Number(localStorage.getItem('mundimania:swapStageH'));
@@ -758,6 +763,14 @@ export default function App() {
               <button onClick={() => editorRef.current?.undo()} title="Deshacer" aria-label="Deshacer">↶</button>
               <button onClick={() => editorRef.current?.redo()} title="Rehacer" aria-label="Rehacer">↷</button>
               <button onClick={() => editorRef.current?.cleanUp()} title="Ordenar bloques" aria-label="Ordenar bloques">🧹</button>
+              <button className={`btn-lock ${locked ? 'is-on' : ''}`} aria-pressed={locked}
+                aria-label={locked ? 'Destrabar los bloques' : 'Trabar los bloques'}
+                title={locked ? 'Bloques trabados: no se mueven. Tocá para destrabarlos' : 'Trabar los bloques para mirar el código sin moverlos'}
+                onClick={() => {
+                  const on = !locked;
+                  setLocked(on);
+                  notify(on ? '🔒 Bloques trabados: podés recorrer el código sin moverlos. Para cambiarlos, tocá 🔒 otra vez.' : '🔓 Bloques destrabados: ya los podés mover.', 'info', 3500);
+                }}>{locked ? '🔒' : '🔓'}</button>
               <button onClick={() => setChallenges(true)} title="Desafíos de programación" aria-label="Desafíos">🎯</button>
             </div>
             <div className="pane-tools copy-tools">
@@ -778,7 +791,7 @@ export default function App() {
             </div>
           )}
           <BlocklyEditor sprite={selected} loadKey={loadKey} variables={project.variables} onChange={onBlocksChange}
-            onVariables={onVariables} apiRef={editorRef} mode={mode}
+            onVariables={onVariables} apiRef={editorRef} mode={mode} locked={locked}
             onCardOpened={(type, manual) => { if (!coach) onCardOpened(type, manual); }} onCardClosed={(type, edited) => { if (!coach) notify(edited ? '📦 Se achicó con tus cambios adentro (tiene ✏️). Tocá 🔍 abrir para verlos otra vez.' : '📦 Se achicó. Tocá 🔍 abrir para ver sus bloques otra vez.', 'info', 4500); }} onChallenges={() => setChallenges(true)}
             onKit={(genre, what) => setKit({ genre, tab: what === 'start' ? 'start' : 'pieces' })} />
         </section>

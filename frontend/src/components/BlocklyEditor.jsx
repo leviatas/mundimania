@@ -178,7 +178,7 @@ const isCompact = () => window.innerWidth < 600 || window.innerHeight < 520;
  * Editor de bloques. Carga los bloques del objeto seleccionado y avisa cada cambio.
  * apiRef expone: flush() (guarda ya), undo(), redo(), cleanUp().
  */
-export default function BlocklyEditor({ sprite, loadKey, variables, onChange, onVariables, apiRef, mode = 'pro', onKit, onCardOpened, onCardClosed, onChallenges }) {
+export default function BlocklyEditor({ sprite, loadKey, variables, onChange, onVariables, apiRef, mode = 'pro', onKit, onCardOpened, onCardClosed, onChallenges, locked = false }) {
   const divRef = useRef(null);
   const wsRef = useRef(null);
   const loadedIdRef = useRef(null);
@@ -313,6 +313,14 @@ export default function BlocklyEditor({ sprite, loadKey, variables, onChange, on
     try { missing.forEach((v) => vm.createVariable(v)); } finally { Blockly.Events.enable(); }
     ws.refreshToolboxSelection();
   }, [variables]);
+
+  // 🔒 candado: con los bloques trabados no se mueven ni se borran (arrastrar mueve el área, no el código)
+  useEffect(() => {
+    const ws = wsRef.current;
+    if (!ws) return;
+    ws.mundiLocked = !!locked;
+    divRef.current?.classList.toggle('is-locked', !!locked);
+  }, [locked, mode]);
 
   if (apiRef) {
     apiRef.current = {

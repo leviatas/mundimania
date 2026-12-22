@@ -18,7 +18,7 @@ function untilTomorrow() {
  * 🎯 Desafíos: los 3 del día (estrellas dobles) y la lista completa.
  * onSolve(challenge) agrega la solución al objeto que se está programando.
  */
-export default function Challenges({ project, who, st, onSolve, onProfile, onClose }) {
+export default function Challenges({ project, who, st, onSolve, onCoach, onProfile, onClose }) {
   const [tab, setTab] = useState('hoy');
   const [open, setOpen] = useState(null);
   const ctx = useMemo(() => contextOf(project), [project]);
@@ -51,6 +51,9 @@ export default function Challenges({ project, who, st, onSolve, onProfile, onClo
           <div className="ch-body">
             <p><span className="ch-tag">{c.concept}</span></p>
             <p>💡 {c.hint}</p>
+            {c.card && !done && (
+              <button className="btn-primary ch-coach" onClick={() => onCoach(c)}>👆 Enseñame paso a paso: abrir la tarjeta, cambiarla y achicarla</button>
+            )}
             {!done && now(c) && <p className="ch-warn">👀 Tu proyecto ya lo tiene desde antes. Para ganar las estrellas, armalo de nuevo (o en otro juego).</p>}
             {c.solution && !done && (
               <div className="ch-sol">

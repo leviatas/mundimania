@@ -1,6 +1,5 @@
 // Modelo del proyecto, guardado local y cliente de la API.
 import { ART_KEYS } from './engine/art.js';
-import { expandState } from './blocks/expand.js';
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
 
@@ -38,11 +37,11 @@ export function newProject(mode = 'pro') {
   const cat = newSprite('🐱', 'Gato');
   cat.x = 0; cat.y = 0;
   if (mode === 'facil') {
-    // las tarjetas ya vienen abiertas en sus bloques de verdad
-    cat.blocks = expandState({ blocks: { languageVersion: 0, blocks: [
+    // tarjetas: con su botón 🔍 abrir se ven sus bloques de verdad
+    cat.blocks = { blocks: { languageVersion: 0, blocks: [
       { type: 'ez_say', x: 30, y: 30, fields: { TEXT: '¡Hola! 🐱' } },
       { type: 'ez_player', x: 30, y: 110, fields: { MODE: 'free', V: 6 } },
-    ] } }).state;
+    ] } };
     return { version: 1, mode, title: 'Mi juego', author: '', background: 'cielo', variables: [], controls: 'auto', sprites: [cat] };
   }
   cat.blocks = {

@@ -11,10 +11,33 @@ import { BLOCKS as PRO_BLOCKS, CATEGORIES, EASY_BLOCKS, EASY_CATEGORIES, VARIABL
 import { DOCS, helpBus } from './docs.js';
 import { GENRES } from '../kits/genres.js';
 import { registry } from './registry.js';
-import { isCard } from './expand.js';
+import { isCard, unpackState } from './expand.js';
 
-/** El editor se anota acá para abrir tarjetas desde el menú del bloque. */
-export const cardBus = { open: null };
+/** El editor se anota acá para abrir y achicar tarjetas (desde sus botones y desde el menú del bloque). */
+export const cardBus = { open: null, close: null, canClose: null };
+
+// ---------- los botones de las tarjetas ----------
+/** Un botoncito dibujado (para FieldImage): un óvalo con un emoji y una palabra. */
+function pill(emoji, word, bg, fg = '#fff') {
+  const w = word ? 30 + word.length * 8.2 : 30;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="26" viewBox="0 0 ${w} 26">`
+    + `<rect x="1" y="1" width="${w - 2}" height="24" rx="12" fill="${bg}" stroke="#fff" stroke-width="2"/>`
+    + `<text x="${word ? 16 : w / 2}" y="18" font-size="14" text-anchor="middle" font-family="Apple Color Emoji,Segoe UI Emoji,Noto Color Emoji,sans-serif">${emoji}</text>`
+    + (word ? `<text x="${27 + (w - 30) / 2}" y="17.5" font-size="13" font-weight="800" text-anchor="middle" fill="${fg}" font-family="Nunito,Trebuchet MS,sans-serif">${word}</text>` : '')
+    + '</svg>';
+  return { src: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg), w, h: 26 };
+}
+export const OPEN_BTN = pill('🔍', 'abrir', '#4040d6');
+export const OPEN_EDITED_BTN = pill('🔍', 'abrir ✏️', '#4040d6');
+export const CLOSE_BTN = pill('📦', 'achicar', '#ff8a3d');
+/** Un botón de un bloque (no hace nada en la caja de bloques). */
+export function cardButton(look, alt, onClick) {
+  const f = new Blockly.FieldImage(look.src, look.w, look.h, alt, (field) => {
+    const b = field.getSourceBlock();
+    if (b && !b.isInFlyout && !b.workspace?.isDragging?.()) onClick(b);
+  });
+  return f;
+}
 
 Blockly.setLocale(Es);
 // Textos de variables más amigables
@@ -67,6 +90,16 @@ export function registerBlocks() {
     };
   }
 
+  // Las tarjetas tienen al final el botón 🔍 abrir: se convierten en sus bloques de verdad
+  for (const d of BLOCKS) {
+    if (d.kind !== 'card') continue;
+    const orig = Blockly.Blocks[d.type].init;
+    Blockly.Blocks[d.type].init = function () {
+      orig.call(this);
+      this.appendDummyInput('CARD_OPEN').appendField(cardButton(OPEN_BTN, 'abrir la tarjeta', (b) => cardBus.open?.(b)), 'CARD_OPEN_BTN');
+    };
+  }
+
   // En celular, los campos numéricos abren el teclado de números.
   const origCreate = Blockly.FieldNumber.prototype.widgetCreate_;
   Blockly.FieldNumber.prototype.widgetCreate_ = function (...a) {
@@ -89,7 +122,7 @@ export function registerBlocks() {
     });
   }
 
-  // Tarjetas viejas (de proyectos de antes): se pueden abrir para ver sus bloques
+  // Menú de las tarjetas: abrirlas y achicarlas (además de sus botones)
   if (!reg.getItem('mundi_open_card')) {
     reg.register({
       id: 'mundi_open_card',
@@ -98,6 +131,25 @@ export function registerBlocks() {
       preconditionFn: (scope) => (isCard(scope.block?.type) && !scope.block.isInFlyout && cardBus.open ? 'enabled' : 'hidden'),
       callback: (scope) => cardBus.open?.(scope.block),
       weight: -9,
+    });
+    // lo contrario: los programas que salieron de una tarjeta vuelven a achicarse (con sus cambios adentro)
+    reg.register({
+      id: 'mundi_close_card',
+      scopeType: Blockly.ContextMenuRegistry.ScopeType.BLOCK,
+      displayText: '📦 Achicar: volver a ser tarjeta',
+      preconditionFn: (scope) => (!scope.block?.isInFlyout && cardBus.canClose?.(scope.block) ? 'enabled' : 'hidden'),
+      callback: (scope) => cardBus.close?.(scope.block),
+      weight: -9,
+    });
+    reg.register({
+      id: 'mundi_close_all_cards',
+      scopeType: Blockly.ContextMenuRegistry.ScopeType.WORKSPACE,
+      displayText: '📦 Achicar todas las tarjetas abiertas',
+      preconditionFn: (scope) => (cardBus.canClose && scope.workspace?.getTopBlocks(false).some((b) => cardBus.canClose(b)) ? 'enabled' : 'hidden'),
+      callback: (scope) => {
+        for (const b of scope.workspace.getTopBlocks(true)) if (!b.isDeadOrDying?.() && !b.disposed && cardBus.canClose?.(b)) cardBus.close?.(b);
+      },
+      weight: -8,
     });
     reg.register({
       id: 'mundi_open_all_cards',
@@ -136,7 +188,7 @@ export function buildToolbox(compact = false, mode = 'pro') {
       contents: [
         { kind: 'button', text: `🎮 Empezar un juego de ${g.name.toLowerCase()} ya armado`, callbackKey: `kit:${g.id}:start` },
         { kind: 'button', text: `🧰 Agregar piezas de ${g.name.toLowerCase()}`, callbackKey: `kit:${g.id}:pieces` },
-        { kind: 'label', text: 'Tarjetas: al soltarlas se abren en bloques 🔍👇' },
+        { kind: 'label', text: 'Tarjetas: tocá 🔍 abrir para ver sus bloques de verdad 👇' },
         ...g.cards.filter((c) => byType[c.type]).map((c) => ({ ...toolboxBlock(byType[c.type]), ...(Object.keys(c.fields || {}).length ? { fields: c.fields } : {}) })),
       ],
     }));
@@ -165,7 +217,7 @@ export function buildToolbox(compact = false, mode = 'pro') {
   const contents = CATEGORIES.map((c) => cat(c, PRO_BLOCKS.filter((d) => d.cat === c.id)));
   contents.splice(7, 0, { kind: 'category', name: label('📦', 'Variables', 'Variables'), colour: '#FF8C1A', custom: 'VARIABLE' });
   const ezCat = cat({ icon: '⭐', name: 'Súper bloques', short: 'Súper', colour: '#FF7A45' }, EASY_BLOCKS);
-  ezCat.contents.unshift({ kind: 'label', text: 'Atajos: al soltarlos se abren en bloques 🔍' });
+  ezCat.contents.unshift({ kind: 'label', text: 'Atajos: tocá 🔍 abrir para ver sus bloques de verdad' });
   contents.push(ezCat);
   return { kind: 'categoryToolbox', contents };
 }
@@ -200,7 +252,8 @@ export function generateCode(blocksState, sprites = null) {
   const prev = registry.sprites;
   if (sprites) registry.sprites = sprites.map((s) => ({ id: s.id, name: s.name }));
   try {
-    if (blocksState) Blockly.serialization.workspaces.load(blocksState, ws, { recordUndo: false });
+    // las tarjetas achicadas con cambios guardan sus programas adentro: el juego usa esos
+    if (blocksState) Blockly.serialization.workspaces.load(unpackState(blocksState), ws, { recordUndo: false });
     return generateFromWorkspace(ws);
   } finally {
     ws.dispose();

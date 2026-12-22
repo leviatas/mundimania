@@ -2,7 +2,7 @@
 // meterse en los bloques de adentro y usar "si", variables, "repetir", comparaciones…
 // Cada desafío tiene un nivel (⭐, ⭐⭐ o ⭐⭐⭐) y se marca solo cuando el proyecto lo cumple:
 // check({ bl, sprites, levels, play }) mira los bloques del proyecto y, algunos, cómo se jugó.
-import { build, scriptSig, CARD_TAG } from './blocks/expand.js';
+import { build, cardUntouched, cardOriginals, unpackState } from './blocks/expand.js';
 import { toLevels } from './project.js';
 
 const { blk, n, cmp, ifElse, ifThen, forever, repeat, wait, sound, addScore, vanish, sayFor, onFlag, onClone, onStart, hat } = build;
@@ -23,15 +23,18 @@ const walk = (x, out = []) => {
 
 /**
  * Los bloques de un objeto, aplanados. Los programas que salieron de una tarjeta y siguen
- * tal cual vinieron no cuentan: los desafíos se ganan cambiando o armando programas.
+ * tal cual vinieron no cuentan (ni las tarjetas sin abrir): los desafíos se ganan cambiando o armando programas.
  */
 function spriteBlocks(s) {
   const names = Object.fromEntries((s.blocks?.variables || []).map((v) => [v.id, v.name]));
   const nameOf = (b) => b.fields?.VAR?.name ?? names[b.fields?.VAR?.id];
   const out = [];
-  for (const top of s.blocks?.blocks?.blocks || []) {
-    if (typeof top.data === 'string' && top.data.startsWith(CARD_TAG) && top.data === CARD_TAG + scriptSig(top, nameOf)) continue;
-    walk(top, out);
+  // (las tarjetas achicadas con cambios cuentan con los programas que guardan adentro)
+  for (const top of unpackState(s.blocks)?.blocks?.blocks || []) {
+    if (cardUntouched(top, nameOf)) continue;
+    // de un programa de tarjeta que se cambió, cuenta solo lo cambiado o agregado
+    const orig = cardOriginals(top, nameOf);
+    out.push(...walk(top).filter((b) => !orig.has(b)));
   }
   for (const b of out) {
     const v = b.fields?.VAR;
@@ -77,7 +80,8 @@ const isLetterKey = (k) => typeof k === 'string' && /^[a-z0-9]$/.test(k);
 export const CHALLENGES = [
   // ============ ⭐ ============
   {
-    id: 'doble', lvl: 1, icon: '⭐', concept: 'Cambiar un número',
+    id: 'doble',
+    card: { types: ['ez_touch'], where: (f) => ['coin', 'coin_move', 'zap'].includes(f?.ACTION), add: { type: 'ez_touch', fields: { TARGET: '@player', ACTION: 'coin' } }, look: 'gm_score_change', say: 'Buscá el bloque "sumar 1 puntos ⭐" y tocá el 1 para escribir un 2.' }, lvl: 1, icon: '⭐', concept: 'Cambiar un número',
     title: 'Monedas que valen doble',
     text: 'Hacé que una moneda (o fruta, o gema) sume 2 puntos en vez de 1.',
     hint: 'Elegí la moneda, buscá el bloque "sumar 1 puntos ⭐" y tocá el 1 para escribir un 2. ¡Así de fácil se cambia lo que hace una tarjeta!',
@@ -148,7 +152,8 @@ export const CHALLENGES = [
     check: ({ bl }) => bl.some((b) => b.type === 'fx_trail' && String(b.fields?.ON) === 'true'),
   },
   {
-    id: 'vidas5', lvl: 1, icon: '❤️', concept: 'Cambiar un número',
+    id: 'vidas5',
+    card: { types: ['ez_lives'], look: 'gm_lives_start', say: 'Buscá "empezar con 3 vidas" y cambiá el 3 por un 5.' }, lvl: 1, icon: '❤️', concept: 'Cambiar un número',
     title: 'Cinco vidas',
     text: 'Que el juego empiece con 5 vidas o más.',
     hint: 'Buscá el bloque "empezar con 3 vidas ❤️" y cambiá el número.',
@@ -177,7 +182,8 @@ export const CHALLENGES = [
     solution: () => ({ blocks: [onFlag(null, blk('mo_rotation', { STYLE: 'all' }), forever(blk('mo_turn_right', null, { DEG: n(10) })))] }),
   },
   {
-    id: 'supersalto', lvl: 1, icon: '🦘', concept: 'Cambiar un número',
+    id: 'supersalto',
+    card: { types: ['ez_platformer'], look: 'ph_jump', say: 'Buscá "saltar con fuerza 17" y cambiá el 17 por 22 (o más).' }, lvl: 1, icon: '🦘', concept: 'Cambiar un número',
     title: 'Súper salto',
     text: 'Que tu personaje salte mucho más alto (fuerza 22 o más).',
     hint: 'En el programa del jugador buscá "saltar con fuerza 17" y cambiá el número.',
@@ -212,7 +218,8 @@ export const CHALLENGES = [
     check: ({ bl }) => bl.some((b) => b.type === 'ph_slippery' && String(b.fields?.ON) !== 'false'),
   },
   {
-    id: 'jefe', lvl: 1, icon: '💪', concept: 'Cambiar un número',
+    id: 'jefe',
+    card: { types: ['ez_health'], look: 'gm_health', say: 'Buscá "aguantar 3 golpes" y cambiá el 3 por un 10.' }, lvl: 1, icon: '💪', concept: 'Cambiar un número',
     title: 'Enemigo duro',
     text: 'Que un enemigo aguante 10 golpes o más.',
     hint: 'En 🎮 Juego: "aguantar 3 golpes 💪". Cambiá el 3 por 10.',
@@ -254,7 +261,8 @@ export const CHALLENGES = [
     solutionNote: 'Ponelo en la moneda (borrá su otro programa de choque para que no sume dos veces).',
   },
   {
-    id: 'contador', lvl: 2, icon: '📦', concept: 'Variables',
+    id: 'contador',
+    card: { types: ['ez_platformer'], look: 'ph_jump', say: 'Creá la variable "saltos" en 📦 Variables y encastrá "sumar a saltos 1" justo debajo de "saltar con fuerza…".' }, lvl: 2, icon: '📦', concept: 'Variables',
     title: 'Contador de saltos',
     text: 'Creá una variable "saltos" y sumale 1 cada vez que el jugador salta.',
     hint: 'En 📦 Variables tocá "➕ Crear una variable" y llamala saltos. Después, en el programa del jugador, justo debajo de "saltar con fuerza…", agregá "sumar a saltos 1". Mientras jugás, la variable se ve arriba a la izquierda.',
@@ -266,7 +274,8 @@ export const CHALLENGES = [
     solutionNote: 'Esta versión cuenta cada vez que apretás ⬆️. ¿Se te ocurre cómo contar solo los saltos de verdad?',
   },
   {
-    id: 'turbo', lvl: 2, icon: '🏃', concept: 'Teclas y "si"',
+    id: 'turbo',
+    card: { types: ['ez_platformer', 'ez_player'], look: 'se_key', say: 'Mirá los "si ¿tecla … presionada?". Armá otro "si" igual (con clic derecho → Duplicar), elegí la tecla t y poné un número más grande en el caminar.' }, lvl: 2, icon: '🏃', concept: 'Teclas y "si"',
     title: 'Turbo',
     text: 'Mientras apretás la tecla T, el jugador corre más rápido.',
     hint: 'En el "por siempre" del jugador hay un "si ¿tecla → presionada?". Armá otro "si" que pregunte "¿tecla t presionada?" y poné adentro el mismo bloque de caminar, con un número más grande.',
@@ -284,14 +293,16 @@ export const CHALLENGES = [
     ] }),
   },
   {
-    id: 'enojado', lvl: 2, icon: '😈', concept: 'si con números',
+    id: 'enojado',
+    card: { types: ['ez_chase'], look: 'mo_approach', say: 'Poné el "acercarme a…" adentro de un "si … si no" (de 🔁 Programar) con la pregunta "puntos ≥ 5": en el "si", más rápido; en el "si no", como estaba.' }, lvl: 2, icon: '😈', concept: 'si con números',
     title: 'El enemigo se enoja',
     text: 'Que un enemigo vaya más rápido cuando tenés 5 puntos o más.',
     hint: 'En el "por siempre" del enemigo usá "si … si no": si "puntos ≥ 5", que camine más pasos; si no, los de siempre.',
     check: ({ bl }) => ifWith(bl, is('gm_score'), MOTION),
   },
   {
-    id: 'tiempo', lvl: 2, icon: '⏱️', concept: 'Variables',
+    id: 'tiempo',
+    card: { types: ['ez_touch'], where: (f) => ['coin', 'coin_move', 'zap'].includes(f?.ACTION), add: { type: 'ez_touch', fields: { TARGET: '@player', ACTION: 'coin' } }, look: 'gm_score_change', say: 'Debajo de "sumar 1 puntos ⭐" encastrá "sumar a ⏱️ tiempo 3" (está en 📦 Variables; hace falta la tarjeta ⏱️ de cuenta regresiva).' }, lvl: 2, icon: '⏱️', concept: 'Variables',
     title: 'Más tiempo',
     text: 'En un juego con cuenta regresiva, que cada moneda te dé 3 segundos más.',
     hint: 'La cuenta regresiva guarda los segundos en la variable "⏱️ tiempo". En la moneda, cuando la agarrás, agregá "sumar a ⏱️ tiempo 3".',
@@ -303,7 +314,8 @@ export const CHALLENGES = [
     solutionNote: 'Ponelo en la moneda. Necesitás también la tarjeta ⏱️ de cuenta regresiva.',
   },
   {
-    id: 'ay', lvl: 2, icon: '💬', concept: 'si con energía',
+    id: 'ay',
+    card: { types: ['ez_health', 'ez_fighter'], look: 'gm_health', say: 'Debajo de "aguantar … golpes" armá un "por siempre" con "si energía < 3 entonces decir ¡Ay!".' }, lvl: 2, icon: '💬', concept: 'si con energía',
     title: '¡Ay, me duele!',
     text: 'Que un objeto que aguanta golpes diga "¡Ay!" cuando le queda poca energía (menos de 3).',
     hint: 'En un "por siempre", usá "si energía < 3 entonces decir ¡Ay!". El bloque "energía 💪" está en 🎮 Juego (o en 🔁 Programar → Números).',

@@ -333,11 +333,100 @@ export function scriptSig(top, nameOf = (b) => b.fields?.VAR?.name) {
 }
 export const CARD_TAG = 'card:';
 
+/**
+ * Lo que guarda cada programa que salió de una tarjeta (en su data):
+ * card:<firma>|<grupo>|<n programas>|<la tarjeta en JSON>. Con eso se puede volver a cerrar.
+ * Devuelve { sig, gid, n, card } (los guardados antes solo tienen la firma).
+ */
+export function cardData(top) {
+  const d = top?.data;
+  if (typeof d !== 'string' || !d.startsWith(CARD_TAG)) return null;
+  const [sig, gid, n, ...rest] = d.slice(CARD_TAG.length).split('|');
+  let card = null;
+  try { card = rest.length ? JSON.parse(rest.join('|')) : null; } catch { card = null; }
+  return { sig, gid: gid || null, n: Number(n) || 1, card };
+}
+/** ¿El programa sigue igual que cuando salió de la tarjeta? */
+export const cardUntouched = (top, nameOf) => {
+  const d = cardData(top);
+  return !!d && d.sig === scriptSig(top, nameOf);
+};
+/**
+ * Los bloques de un programa que salió de una tarjeta y que siguen como vinieron (mismo tipo, mismos
+ * campos y mismos números adentro), aunque se hayan cambiado otros. Sirve para que los desafíos
+ * cuenten solo lo que el chico cambió o agregó, no lo que ya traía la tarjeta.
+ */
+export function cardOriginals(top, nameOf = (b) => b.fields?.VAR?.name) {
+  const d = cardData(top);
+  const out = new Set();
+  if (!d?.card) return out;
+  const own = (b) => {
+    const f = Object.keys(b.fields || {}).sort().map((k) => `${k}=${k === 'VAR' ? (nameOf(b) ?? b.fields.VAR?.name) : String(b.fields[k])}`).join(',');
+    const ins = Object.keys(b.inputs || {}).sort().map((k) => {
+      const c = b.inputs[k].block || b.inputs[k].shadow;
+      if (!c) return `${k}:`;
+      const lit = !b.inputs[k].block || /^(math_number|text)$/.test(c.type); // los numeritos y textos son parte del bloque
+      return `${k}:${lit ? c.type + JSON.stringify(c.fields || {}) : '#'}`;
+    }).join(';');
+    return `${b.type}(${f}|${ins})`;
+  };
+  const each = (b, fn) => {
+    if (!b) return;
+    fn(b);
+    for (const inp of Object.values(b.inputs || {})) { each(inp.shadow, fn); each(inp.block, fn); }
+    each(b.next?.block, fn);
+  };
+  const pool = new Map();
+  let scripts = [];
+  try { scripts = expandCard(d.card).scripts; } catch { return out; }
+  for (const sc of scripts) each(sc, (b) => { const k = own(b); pool.set(k, (pool.get(k) || 0) + 1); });
+  each(top, (b) => {
+    const k = own(b), n = pool.get(k) || 0;
+    if (n > 0) { pool.set(k, n - 1); out.add(b); }
+  });
+  return out;
+}
+const CLOSE_TIP = '\n📦 Tocá 📦 (acá arriba, en la punta) para volver a achicarla. Lo que cambies queda guardado adentro.';
+
+/**
+ * Una tarjeta achicada después de cambiarle cosas guarda sus programas en data:
+ * saved:{"scripts":[…]}. Así se pueden volver a abrir tal cual, y el juego usa esos programas.
+ */
+export const SAVED_TAG = 'saved:';
+export function savedScripts(card) {
+  const d = card?.data;
+  if (typeof d !== 'string' || !d.startsWith(SAVED_TAG)) return null;
+  try { return JSON.parse(d.slice(SAVED_TAG.length)).scripts || null; } catch { return null; }
+}
+/**
+ * Saca de adentro de las tarjetas achicadas sus programas guardados (para generar el código y para
+ * los desafíos). Las tarjetas sin cambios quedan como están.
+ */
+export function unpackState(state) {
+  const tops = state?.blocks?.blocks || [];
+  if (!tops.some((b) => isCard(b.type) && savedScripts(b))) return state;
+  const out = [];
+  for (const b of tops) {
+    const list = isCard(b.type) ? savedScripts(b) : null;
+    if (!list) { out.push(b); continue; }
+    for (const sc of list) out.push({ ...sc, x: (b.x || 0) + (sc.dx || 0), y: (b.y || 0) + (sc.dy || 0) });
+  }
+  return { ...state, blocks: { ...state.blocks, blocks: out } };
+}
+
 export function expandCard(card) {
   const fn = EXPAND[card?.type];
   if (!fn) return { scripts: [], variables: [] };
   const f = cardFields(card);
-  const scripts = fn(f).filter(Boolean).map((s) => ({ ...s, data: CARD_TAG + scriptSig(s) }));
+  const list = fn(f).filter(Boolean);
+  const gid = Math.random().toString(36).slice(2, 9);
+  const keep = JSON.stringify({ type: card.type, fields: f });
+  const scripts = list.map((s, i) => {
+    const out = { ...s, data: `${CARD_TAG}${scriptSig(s)}|${gid}|${list.length}|${keep}` };
+    const c = s.icons?.comment;
+    if (i === 0 && c) out.icons = { ...s.icons, comment: { ...c, text: c.text + CLOSE_TIP, height: (c.height || 90) + 50 } };
+    return out;
+  });
   const variables = new Set();
   const walk = (o) => {
     if (!o || typeof o !== 'object') return;

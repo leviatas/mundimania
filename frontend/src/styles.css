@@ -749,3 +749,5 @@ button.card .card-title { padding-bottom: 10px; }
 .pf-titles li.is-got { background: #fff8dc; color: var(--ink); }
 .pf-titles li.is-now { background: #ffe680; color: #4a3600; }
 .pf-note { font-size: 13px; color: var(--muted); margin: 0; }
+.ch-coach { height: auto; min-height: 42px; padding: 8px 14px; margin: 0 0 8px; text-align: left; white-space: normal; }
+.coach-card { z-index: 97; }

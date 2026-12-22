@@ -29,11 +29,12 @@ superpoderes, pensada para usarse cómodamente en **tablet y celular**.
   **Clic derecho** sobre un objeto del escenario (en modo edición): menú para copiarlo o eliminarlo.
   Trae 5 juegos de ejemplo armados solo con súper bloques. En modo Pro los súper bloques siguen disponibles en la última categoría
   y los dos tipos de bloques se pueden mezclar.
-  - **Las tarjetas se abren 🔍**: al soltar un súper bloque en la zona de trabajo se convierte en los **bloques de verdad**
-    que hacen eso (eventos, "por siempre", "si", teclas, puntos…), con un globito 💬 que explica qué hace. Así se ve
-    cómo está hecho cada comportamiento y se puede cambiar por dentro. Las piezas 🧰, los juegos medio armados y los
-    ejemplos también vienen abiertos. Las tarjetas de proyectos viejos siguen andando y se abren desde su menú
-    ("🔍 Abrir la tarjeta") o con clic derecho en el fondo → "🔍 Abrir todas las tarjetas". La conversión está en
+  - **Las tarjetas se abren y se achican 🔍📦**: cada súper bloque tiene al final un botón **🔍 abrir** que lo
+    convierte en los **bloques de verdad** que hacen eso (eventos, "por siempre", "si", teclas, puntos…), con un
+    globito 💬 que explica qué hace. El bloque de arriba de esos programas tiene un botón **📦 achicar** que los
+    vuelve a juntar en la tarjeta para que no ocupen lugar. Si se cambió algo adentro, la tarjeta lo guarda (se ve
+    "abrir ✏️", sus opciones quedan trabadas y el juego usa los bloques cambiados); al abrirla otra vez aparecen tal
+    cual quedaron. También desde el menú del bloque o del fondo ("Abrir todas" / "Achicar todas"). La conversión está en
     `frontend/src/blocks/expand.js`; para eso hay bloques Pro de nivel medio (caminar sin atravesar paredes, pegar
     una piña, quedar K.O., "👉 que el otro haga…", preguntar una cuenta, parpadear, desaparecer…).
   - La cuenta regresiva usa una **variable de verdad** ("⏱️ tiempo"), que se ve en pantalla, y la tarjeta
@@ -45,8 +46,9 @@ superpoderes, pensada para usarse cómodamente en **tablet y celular**.
   - Cada día hay **3 desafíos del día** (uno de cada nivel, los mismos para todos ese día) que dan **estrellas dobles**;
     hacer los 3 da +3 ⭐ y sigue la **racha 🔥**. Los demás dan sus estrellas la primera vez.
   - Se marcan solos: un desafío cuenta cuando el proyecto abierto pasa de no cumplirlo a cumplirlo (abrir un ejemplo
-    que ya lo tiene no vale) y los programas de tarjeta que siguen como vinieron no cuentan. Con "🧩 Mostrame cómo"
-    da 1 ⭐.
+    que ya lo tiene no vale) y de los programas de tarjeta solo cuenta lo que se cambió o agregó. Con "🧩 Mostrame cómo"
+    da 1 ⭐. Los desafíos que se resuelven cambiando algo adentro de una tarjeta (súper salto, 5 vidas, jefe…) tienen
+    **"👆 Enseñame paso a paso"**: un tutorial que señala el botón 🔍 abrir, el bloque a cambiar y el 📦 achicar.
   - Las estrellas se juntan y nunca se gastan: suben el **título** (de 🐣 Aprendiz a 👑 Majestad de los bloques) y
     destraban **avatares y marcos**. El avatar se ve arriba a la derecha y se puede poner como un objeto del juego.
     Todo queda guardado en el navegador (`frontend/src/stars.js`).

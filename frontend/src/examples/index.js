@@ -1,6 +1,5 @@
 // Proyectos de ejemplo, escritos con un mini-DSL que produce el JSON de Blockly.
 import { BLOCKS, EASY_BLOCKS } from '../blocks/defs.js';
-import { expandProject } from '../blocks/expand.js';
 
 const byType = Object.fromEntries([...BLOCKS, ...EASY_BLOCKS].map((d) => [d.type, d]));
 
@@ -316,5 +315,5 @@ const topos = easy({
 });
 
 // las tarjetas se abren en bloques de verdad, como cuando se sueltan en el editor
-export const EASY_EXAMPLES = [frutas, nave, saltarinFacil, fantasma, topos].map(expandProject);
+export const EASY_EXAMPLES = [frutas, nave, saltarinFacil, fantasma, topos];
 export const EXAMPLES = [hola, estrellas, saltarin, globos, arte, ...EASY_EXAMPLES];

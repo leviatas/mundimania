@@ -11,6 +11,8 @@ import HelpMenu from './components/HelpMenu.jsx';
 import KitPicker from './components/KitPicker.jsx';
 import CostumeIcon from './components/CostumeIcon.jsx';
 import Challenges from './components/Challenges.jsx';
+import CardCoach from './components/CardCoach.jsx';
+import { cardData } from './blocks/expand.js';
 import { makePieceSprite, makeStarter, findPlayerId, variablesIn } from './kits/genres.js';
 import { checkProgress, loadStars, markHelped, setLook, unlocksBetween, titleOf } from './stars.js';
 import Profile, { Avatar } from './components/Profile.jsx';
@@ -155,6 +157,7 @@ export default function App() {
   const [challenges, setChallenges] = useState(false);
   const [stars, setStars] = useState(loadStars);
   const [profile, setProfile] = useState(false);
+  const [coach, setCoach] = useState(null); // tutorial de abrir y achicar una tarjeta (para un desafío)
 
   // cerrar el selector de objeto al tocar afuera
   useEffect(() => {
@@ -524,7 +527,7 @@ export default function App() {
     let n = 0;
     try { n = Number(localStorage.getItem('mundimania:opened')) || 0; localStorage.setItem('mundimania:opened', String(n + 1)); } catch { /* sin espacio */ }
     const tips = [
-      '🔍 ¡La tarjeta se abrió! Estos son sus bloques de verdad. Tocá un número para cambiarlo y probá con ▶.',
+      '🔍 ¡La tarjeta se abrió! Estos son sus bloques de verdad. Tocá un número para cambiarlo y probá con ▶. Cuando termines, tocá 📦 achicar.',
       '🔍 Mirá el globito 💬 del bloque de arriba: explica qué hace cada tarjeta.',
       '🎯 ¿Te animás a un desafío? Tocá 🎯 arriba de los bloques: son cosas que las tarjetas no hacen solas.',
     ];
@@ -589,6 +592,25 @@ export default function App() {
     const iv = setInterval(look, 500);
     return () => { clearInterval(iv); look(); };
   }, [running, checkStars]);
+  /** Para el tutorial de una tarjeta: elige el objeto que la tiene o se la agrega al que se está programando. */
+  const prepareCoach = (c) => {
+    const spec = c.card;
+    const p = levelView(latestProject(), levelRef.current);
+    const isMine = (type, fields) => spec.types.includes(type) && (!spec.where || spec.where(fields || {}));
+    const hasIt = (sp) => (sp.blocks?.blocks?.blocks || []).some((b) => {
+      const d = cardData(b);
+      return isMine(b.type, b.fields) || (d?.card && isMine(d.card.type, d.card.fields));
+    });
+    setView('code');
+    const found = p.sprites.find(hasIt);
+    if (found) { setSelectedId(found.id); return true; }
+    const add = spec.add || { type: spec.types[0] };
+    const player = findPlayerId(p.sprites.filter((x) => x.id !== selected?.id)) || findPlayerId(p.sprites);
+    const fields = Object.fromEntries(Object.entries(add.fields || {}).map(([k, v]) => [k, v === '@player' ? player : v]));
+    setTimeout(() => editorRef.current?.pasteAll({ blocks: [{ type: add.type, fields, x: 0, y: 0 }] }), 200);
+    notify(`🧩 Le agregué la tarjeta a ${selected?.name} para practicar.`, 'info', 4000);
+    return false;
+  };
   const useAvatar = () => {
     const who = (project.author || getAuthor() || '').trim();
     addSprite(stars.avatar, who ? who.slice(0, 20) : 'Mi avatar');
@@ -757,7 +779,7 @@ export default function App() {
           )}
           <BlocklyEditor sprite={selected} loadKey={loadKey} variables={project.variables} onChange={onBlocksChange}
             onVariables={onVariables} apiRef={editorRef} mode={mode}
-            onCardOpened={onCardOpened} onChallenges={() => setChallenges(true)}
+            onCardOpened={(type, manual) => { if (!coach) onCardOpened(type, manual); }} onCardClosed={(type, edited) => { if (!coach) notify(edited ? '📦 Se achicó con tus cambios adentro (tiene ✏️). Tocá 🔍 abrir para verlos otra vez.' : '📦 Se achicó. Tocá 🔍 abrir para ver sus bloques otra vez.', 'info', 4500); }} onChallenges={() => setChallenges(true)}
             onKit={(genre, what) => setKit({ genre, tab: what === 'start' ? 'start' : 'pieces' })} />
         </section>
 
@@ -830,7 +852,10 @@ export default function App() {
       )}
       {tour && <Tour setView={setView} onClose={() => { setTour(false); setView('code'); }} />}
       {help && <HelpMenu welcome={help === 'welcome'} onPick={pickHelp} onClose={help === 'welcome' ? closeWelcome : () => setHelp(null)} />}
+      {coach && <CardCoach key={coach.id} c={coach} editorRef={editorRef} getProject={latestProject}
+        prepare={() => prepareCoach(coach)} onClose={() => setCoach(null)} />}
       {challenges && <Challenges project={project} who={selected?.name} st={stars} onSolve={solveChallenge}
+        onCoach={(c) => { setChallenges(false); setCoach(c); }}
         onProfile={() => { setChallenges(false); setProfile(true); }} onClose={() => setChallenges(false)} />}
       {profile && <Profile st={stars} author={project.author || getAuthor()} onLook={(patch) => setStars(setLook(patch))}
         onUseAvatar={useAvatar} onChallenges={() => { setProfile(false); setChallenges(true); }} onClose={() => setProfile(false)} />}

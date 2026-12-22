@@ -4,7 +4,6 @@
 //  - starter: un juego "medio armado" hecho con esas piezas, para completarlo
 // En las tarjetas de las piezas, "@player" se reemplaza por el jugador del proyecto.
 import { uid } from '../project.js';
-import { expandState } from '../blocks/expand.js';
 
 const card = (type, fields = {}) => ({ type, fields });
 const P = '@player';
@@ -276,10 +275,10 @@ export const GENRES = [
 export const genreById = (id) => GENRES.find((g) => g.id === id) || GENRES[0];
 
 // ---------- armar objetos a partir de las piezas ----------
-/** Los programas de una pieza: sus tarjetas ya abiertas en bloques de verdad. */
-const cardsWorkspace = (cards) => (cards.length ? expandState({
+/** Los programas de una pieza: sus tarjetas (se abren con su botón 🔍 para ver los bloques de verdad). */
+const cardsWorkspace = (cards) => (cards.length ? {
   blocks: { languageVersion: 0, blocks: cards.map((c, i) => ({ type: c.type, x: 20, y: 20 + i * 90, ...(Object.keys(c.fields || {}).length ? { fields: { ...c.fields } } : {}) })) },
-}).state : null);
+} : null);
 
 /** Bloques que solo usa el que maneja alguien: teclas, seguir al dedo (o una tarjeta de jugador sin abrir). */
 function isPlayerBlock(b) {

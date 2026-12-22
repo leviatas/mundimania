@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react';
-import { Blockly, registerBlocks, buildToolbox, theme, cardBus } from '../blocks/setup.js';
+import { Blockly, registerBlocks, buildToolbox, theme, cardBus, cardButton, OPEN_BTN, OPEN_EDITED_BTN, CLOSE_BTN } from '../blocks/setup.js';
 import { BLOCKS as PRO_BLOCKS, EASY_BLOCKS } from '../blocks/defs.js';
 import { GENRES } from '../kits/genres.js';
-import { expandCard, isCard } from '../blocks/expand.js';
+import { expandCard, isCard, cardData, cardUntouched, savedScripts, SAVED_TAG } from '../blocks/expand.js';
 
 const BLOCKS = [...PRO_BLOCKS, ...EASY_BLOCKS];
 
@@ -48,16 +48,98 @@ function pasteInto(ws, clip) {
 /** ¿Se superponen dos rectángulos de Blockly? */
 const hits = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
+/** El programa de arriba de todo de este bloque, si salió de una tarjeta: { top, info } o null. */
+function cardOf(block) {
+  const top = block?.getRootBlock?.();
+  const info = top && cardData({ data: top.data });
+  return info?.card && info.gid ? { top, info } : null;
+}
+/** ¿Se puede achicar como tarjeta? (los programas que salieron de una tarjeta, cambiados o no) */
+const closableCard = (block) => !!cardOf(block);
+
+/** Guarda un programa como JSON sin ids, con las variables por nombre (para poder llevarlo a otro lado). */
+function saveScript(ws, b) {
+  const json = Blockly.serialization.blocks.save(b, { addCoordinates: false, saveIds: false });
+  const fix = (o) => {
+    if (!o || typeof o !== 'object') return;
+    if (Array.isArray(o)) { o.forEach(fix); return; }
+    const v = o.fields?.VAR;
+    if (v && v.id && !v.name) {
+      const vv = ws.getVariableById(v.id);
+      if (vv) o.fields.VAR = { name: vv.getName(), type: vv.getType() || '' };
+    }
+    Object.values(o).forEach(fix);
+  };
+  fix(json);
+  return json;
+}
+
+/**
+ * Achica los programas que salieron de una tarjeta y vuelve a ser la tarjeta. Si se cambiaron, los
+ * programas quedan guardados adentro (la tarjeta muestra ✏️ y el juego usa esos programas).
+ */
+function closeCard(ws, block) {
+  const c = cardOf(block);
+  if (!c) return null;
+  const { info } = c;
+  const group = ws.getTopBlocks(true).filter((b) => cardData({ data: b.data })?.gid === info.gid);
+  const nameOf = (b) => b.fields?.VAR?.name ?? ws.getVariableById(b.fields?.VAR?.id)?.name;
+  const jsons = group.map((b) => saveScript(ws, b));
+  const same = group.length === info.n && jsons.every((j) => cardUntouched(j, nameOf));
+  const pos = group.map((b) => b.getRelativeToSurfaceXY());
+  const x0 = Math.min(...pos.map((p) => p.x)), y0 = Math.min(...pos.map((p) => p.y));
+  const scripts = jsons.map((j, i) => ({ ...j, dx: pos[i].x - x0, dy: pos[i].y - y0 }));
+  const eventGroup = Blockly.Events.getGroup();
+  if (!eventGroup) Blockly.Events.setGroup(true);
+  try {
+    group.forEach((b) => b.dispose(false));
+    const card = Blockly.serialization.blocks.append({
+      type: info.card.type, fields: info.card.fields, x: x0, y: y0,
+      ...(same ? {} : { data: SAVED_TAG + JSON.stringify({ scripts }) }),
+    }, ws, { recordUndo: true });
+    decorate(card);
+    card.select?.();
+    return { card, edited: !same };
+  } finally {
+    if (!eventGroup) Blockly.Events.setGroup(false);
+  }
+}
+
+/**
+ * Los botones que dependen de cada bloque: 📦 achicar en el de arriba de los programas que salieron de
+ * una tarjeta, y "🔍 abrir ✏️" (con los números trabados) en las tarjetas que guardan cambios.
+ */
+function decorate(b) {
+  if (!b || b.isDeadOrDying?.() || b.isInFlyout) return;
+  if (isCard(b.type)) {
+    const edited = !!savedScripts({ data: b.data });
+    const look = edited ? OPEN_EDITED_BTN : OPEN_BTN;
+    if (b.getField('CARD_OPEN_BTN')?.getValue() !== look.src) { // (cambia el ancho: se pone un botón nuevo)
+      b.removeInput('CARD_OPEN', true);
+      b.appendDummyInput('CARD_OPEN').appendField(cardButton(look, 'abrir la tarjeta', (x) => cardBus.open?.(x)), 'CARD_OPEN_BTN');
+    }
+    for (const inp of b.inputList) {
+      for (const f of inp.fieldRow) if (f.name && f.name !== 'CARD_OPEN_BTN' && f.EDITABLE) f.setEnabled?.(!edited);
+    }
+    b.setTooltip(edited ? 'Esta tarjeta tiene cambios tuyos adentro ✏️. Tocá 🔍 abrir para verlos o cambiarlos.' : b.tooltip);
+    return;
+  }
+  if (!b.getParent() && cardOf(b) && !b.getInput('CARD_CLOSE')) {
+    b.appendDummyInput('CARD_CLOSE').appendField(cardButton(CLOSE_BTN, 'achicar la tarjeta', (x) => cardBus.close?.(x)), 'CARD_CLOSE_BTN');
+  }
+}
+
 /**
  * Abre una tarjeta del modo Fácil que está en el área de trabajo: la reemplaza por los bloques
- * de verdad que hacen lo mismo, en el mismo lugar, y corre lo que haga falta para que no se encimen.
- * Devuelve cuántos programas quedaron.
+ * de verdad que hacen lo mismo (o por los que guardó con cambios), en el mismo lugar, y corre lo
+ * que haga falta para que no se encimen. Devuelve cuántos programas quedaron.
  */
 function openCard(ws, block) {
   if (!block || block.isDeadOrDying?.() || !isCard(block.type) || block.getParent()) return 0;
   const { type } = block;
-  const fields = Blockly.serialization.blocks.save(block, { addCoordinates: false, saveIds: false })?.fields || {};
-  const { scripts } = expandCard({ type, fields });
+  const saved = Blockly.serialization.blocks.save(block, { addCoordinates: false, saveIds: false }) || {};
+  const kept = savedScripts(saved);
+  const scripts = kept || expandCard({ type, fields: saved.fields || {} }).scripts;
   if (!scripts.length) return 0;
   const xy = block.getRelativeToSurfaceXY();
   const created = [];
@@ -66,8 +148,9 @@ function openCard(ws, block) {
   try {
     block.dispose(false);
     let y = xy.y;
-    for (const sc of scripts) {
-      const b = Blockly.serialization.blocks.append({ ...sc, x: xy.x, y }, ws, { recordUndo: true });
+    for (const { dx, dy, ...sc } of scripts) {
+      const b = Blockly.serialization.blocks.append({ ...sc, x: xy.x + (kept ? dx || 0 : 0), y: kept ? xy.y + (dy || 0) : y }, ws, { recordUndo: true });
+      decorate(b);
       created.push(b);
       y += b.getHeightWidth().height + 30;
     }
@@ -95,15 +178,15 @@ const isCompact = () => window.innerWidth < 600 || window.innerHeight < 520;
  * Editor de bloques. Carga los bloques del objeto seleccionado y avisa cada cambio.
  * apiRef expone: flush() (guarda ya), undo(), redo(), cleanUp().
  */
-export default function BlocklyEditor({ sprite, loadKey, variables, onChange, onVariables, apiRef, mode = 'pro', onKit, onCardOpened, onChallenges }) {
+export default function BlocklyEditor({ sprite, loadKey, variables, onChange, onVariables, apiRef, mode = 'pro', onKit, onCardOpened, onCardClosed, onChallenges }) {
   const divRef = useRef(null);
   const wsRef = useRef(null);
   const loadedIdRef = useRef(null);
   const timerRef = useRef(null);
   const modeRef = useRef(mode);
   modeRef.current = mode;
-  const cbRef = useRef({ onChange, onVariables, onKit, onCardOpened, onChallenges });
-  cbRef.current = { onChange, onVariables, onKit, onCardOpened, onChallenges };
+  const cbRef = useRef({ onChange, onVariables, onKit, onCardOpened, onCardClosed, onChallenges });
+  cbRef.current = { onChange, onVariables, onKit, onCardOpened, onCardClosed, onChallenges };
 
   const save = () => {
     clearTimeout(timerRef.current);
@@ -138,18 +221,12 @@ export default function BlocklyEditor({ sprite, loadKey, variables, onChange, on
       }
     }
     ws.registerButtonCallback('challenges', () => cbRef.current.onChallenges?.());
-    if (import.meta.env.DEV) { window.__ws = ws; window.__blocklySer = Blockly.serialization; } // para pruebas automáticas
+    if (import.meta.env.DEV) { window.__ws = ws; window.__blocklySer = Blockly.serialization; window.__cardBus = cardBus; } // para pruebas automáticas
     ws.addChangeListener(Blockly.Events.disableOrphans);
-    // Las tarjetas del modo Fácil se abren apenas se sueltan en el área: se ven sus bloques de verdad.
-    const openLater = (id) => setTimeout(() => {
-      if (ws.isDragging()) return; // se abre al soltarla
-      const b = ws.getBlockById(id);
-      if (b && isCard(b.type) && openCard(ws, b)) cbRef.current.onCardOpened?.(b.type);
-    }, 0);
+    // Las tarjetas se abren con su botón 🔍 y se achican con 📦: los botones se ponen al crear cada bloque
     ws.addChangeListener((e) => {
-      if (e.type === Blockly.Events.BLOCK_DRAG && !e.isStart && e.blockId) openLater(e.blockId);
-      // (al deshacer, la tarjeta vuelve como estaba y su evento no se graba: esa no se abre de nuevo)
-      else if (e.type === Blockly.Events.BLOCK_CREATE && e.recordUndo && e.blockId && isCard(e.json?.type)) openLater(e.blockId);
+      if (e.type === Blockly.Events.BLOCK_CREATE) for (const id of e.ids || [e.blockId]) decorate(ws.getBlockById(id));
+      else if (e.type === Blockly.Events.BLOCK_MOVE && e.blockId) decorate(ws.getBlockById(e.blockId)); // al despegarlo queda arriba de todo
     });
     ws.addChangeListener((e) => {
       if (e.isUiEvent) return;
@@ -160,6 +237,8 @@ export default function BlocklyEditor({ sprite, loadKey, variables, onChange, on
       timerRef.current = setTimeout(save, 400);
     });
     cardBus.open = (b) => { if (openCard(ws, b)) cbRef.current.onCardOpened?.(b.type, true); };
+    cardBus.canClose = (b) => closableCard(b);
+    cardBus.close = (b) => { const r = closeCard(ws, b); if (r) cbRef.current.onCardClosed?.(r.card.type, r.edited); };
     const ro = new ResizeObserver(() => {
       const c = isCompact();
       if (c !== compact) {
@@ -171,7 +250,7 @@ export default function BlocklyEditor({ sprite, loadKey, variables, onChange, on
     });
     ro.observe(divRef.current);
     return () => {
-      cardBus.open = null;
+      cardBus.open = null; cardBus.canClose = null; cardBus.close = null;
       ro.disconnect();
       if (timerRef.current) save();
       ws.dispose();
@@ -198,6 +277,7 @@ export default function BlocklyEditor({ sprite, loadKey, variables, onChange, on
     } finally {
       Blockly.Events.enable();
     }
+    ws.getTopBlocks(false).forEach(decorate); // botones 🔍 abrir ✏️ y 📦 achicar
     ws.clearUndo();
     loadedIdRef.current = sprite?.id || null;
     // si hay programas encimados (p. ej. proyectos viejos), los ordenamos

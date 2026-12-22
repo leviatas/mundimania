@@ -90,10 +90,39 @@ export default function App() {
     window.addEventListener('pointercancel', up);
   };
   useEffect(() => { localStorage.setItem('mundimania:stageScale', String(stageScale)); }, [stageScale]);
+  // con los paneles intercambiados (modo Fácil): alto del escenario; se puede bajar hasta que de los bloques quede solo la barra
+  const [swapStageH, setSwapStageH] = useState(() => {
+    const v = Number(localStorage.getItem('mundimania:swapStageH'));
+    return v >= 120 ? v : null;
+  });
+  useEffect(() => {
+    if (swapStageH) localStorage.setItem('mundimania:swapStageH', String(Math.round(swapStageH)));
+    else localStorage.removeItem('mundimania:swapStageH');
+  }, [swapStageH]);
+  /** El alto más grande que puede tener el escenario: los bloques quedan solo con su barra y a la izquierda queda lugar para los objetos. */
+  const swapStageMax = () => {
+    const side = sideRef.current, main = side?.parentElement, box = side?.querySelector('.stage-box');
+    const code = main?.querySelector('.pane-code');
+    if (!box || !code) return 0;
+    const bar = code.querySelector('.pane-tools');
+    const keep = (bar ? bar.offsetHeight : 48) + 4;
+    const byH = box.getBoundingClientRect().height + code.getBoundingClientRect().height - keep;
+    const byW = ((main.clientWidth - 20 - 260 - 16 - 16) * 3) / 4;
+    return Math.max(120, Math.min(byH, byW));
+  };
   const dragSplit = (e) => {
     const side = sideRef.current, box = side?.querySelector('.stage-box');
     if (!box) return;
     e.preventDefault();
+    if (swapped) {
+      const y0 = e.clientY, h0 = box.getBoundingClientRect().height, hMax = swapStageMax();
+      const move = (ev) => setSwapStageH(Math.round(Math.min(hMax, Math.max(120, h0 + ev.clientY - y0))));
+      const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up);
+      window.addEventListener('pointercancel', up);
+      return;
+    }
     const y0 = e.clientY, h0 = box.getBoundingClientRect().height, wMax = side.querySelector('.pane-stage').clientWidth - 16;
     const move = (ev) => {
       const h = Math.max(60, h0 + ev.clientY - y0);
@@ -526,7 +555,8 @@ export default function App() {
       </header>
 
       <main className={`workspace ${swapped ? 'is-swapped' : ''}`}
-        style={{ '--stage-scale': stageScale, ...(sideW ? { '--side-w': `${sideW}px` } : {}) }}>
+        style={{ '--stage-scale': stageScale, ...(sideW ? { '--side-w': `${sideW}px` } : {}),
+          ...(swapped && swapStageH ? { '--swap-stage-w': `${Math.round((swapStageH * 4) / 3)}px` } : {}) }}>
         <section className="pane pane-code">
           <div className="pane-head">
             <span className="who-label">Programando a</span>
@@ -580,8 +610,9 @@ export default function App() {
               onCopySprite={duplicateSprite} onDeleteSprite={deleteSprite} canDeleteSprite={scene.sprites.length > 1} />
           </div>
           <div className="side-split" role="separator" aria-orientation="horizontal" onPointerDown={dragSplit}
-            onDoubleClick={() => setStageScale((v) => (v < 0.99 ? 1 : 0.55))}
-            title="Arrastrá para achicar o agrandar el escenario (doble toque: cambia de golpe)">
+            onDoubleClick={() => (swapped ? setSwapStageH((v) => (v ? null : swapStageMax())) : setStageScale((v) => (v < 0.99 ? 1 : 0.55)))}
+            title={swapped ? 'Arrastrá hacia abajo para agrandar el escenario (hasta abajo de todo) o hacia arriba para ver más bloques. Doble toque: cambia de golpe'
+              : 'Arrastrá para achicar o agrandar el escenario (doble toque: cambia de golpe)'}>
             <span />
           </div>
           <div className="pane-sprites">

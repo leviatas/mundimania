@@ -29,7 +29,8 @@ export function newSprite(emoji = '🐱', name, others = []) {
 /** Modo del editor: 'facil' (súper bloques) o 'pro' (todos los bloques). */
 export const projectMode = (p) => (p?.mode === 'facil' ? 'facil' : 'pro');
 const LS_MODE = 'mundimania:mode';
-export const getModePref = () => (localStorage.getItem(LS_MODE) === 'facil' ? 'facil' : 'pro');
+// la primera vez se arranca en modo Fácil; después, el último modo que eligió el usuario
+export const getModePref = () => (localStorage.getItem(LS_MODE) === 'pro' ? 'pro' : 'facil');
 export const setModePref = (m) => { try { localStorage.setItem(LS_MODE, m); } catch { /* sin espacio */ } };
 
 export function newProject(mode = 'pro') {

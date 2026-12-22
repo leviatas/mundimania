@@ -1050,6 +1050,12 @@ export class Engine {
     }
   }
 
+  /** Centro de lo que se está viendo en el modo edición (para poner ahí los objetos nuevos). */
+  viewCenter() {
+    const z = this.editZoom;
+    return { x: Math.round(this.editCam.x - W / 2 + W / (2 * z)), y: Math.round(this.editCam.y + H / 2 - H / (2 * z)) };
+  }
+
   /** Mueve la vista del modo edición sin salirse del escenario. */
   panTo(x, y) {
     // editCam: esquina de arriba a la izquierda de la vista, contada desde la pantalla inicial

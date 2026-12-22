@@ -103,6 +103,24 @@ export async function saveRemote(project, { serverId, thumbnail, shared }) {
   return r.id;
 }
 
+/**
+ * Guardado automático en la nube: actualiza el proyecto sin cambiar si está publicado en la comunidad
+ * o, si todavía no estaba en la nube, lo guarda privado (sin publicar). Devuelve el id.
+ */
+export async function autosaveRemote(project, { serverId, thumbnail }) {
+  const token = serverId && getOwned()[serverId];
+  if (serverId && token) {
+    const payload = JSON.stringify({ title: project.title, author: project.author, data: project, thumbnail, autosave: true });
+    try {
+      await api(`/projects/${serverId}`, { method: 'PUT', body: payload, headers: { 'X-Edit-Token': token } });
+      return serverId;
+    } catch (e) {
+      if (!/forbidden|not_found/.test(e.message)) throw e;
+    }
+  }
+  return saveRemote(project, { serverId: null, thumbnail, shared: false });
+}
+
 export const loadRemote = (id) => api(`/projects/${encodeURIComponent(id)}`);
 export const fetchGallery = (sort = 'new') => api(`/gallery?limit=48&sort=${sort}`);
 export const likeRemote = (id) => api(`/projects/${encodeURIComponent(id)}/like`, { method: 'POST' });

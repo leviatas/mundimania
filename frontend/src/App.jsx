@@ -17,12 +17,13 @@ import { helpBus } from './blocks/docs.js';
 import { generateCode } from './blocks/setup.js';
 import { registry } from './blocks/registry.js';
 import {
-  newProject, newSprite, uid, loadLocal, saveLocal, saveRemote, loadRemote, isOwned, claimKey, countPlay, getAuthor, setAuthor,
+  newProject, newSprite, uid, loadLocal, saveLocal, saveRemote, autosaveRemote, loadRemote, isOwned, claimKey, countPlay, getAuthor, setAuthor,
   projectMode, getModePref, setModePref,
   levelView, levelWrite, toLevels, fromLevels, copyLevel, levelCount, MAX_LEVELS, sceneSig, keepCurrentBlocks,
 } from './project.js';
 
 // Mismo criterio que el CSS: celular, tablet vertical o teléfono acostado.
+const AUTOSAVE_MS = 10 * 60 * 1000; // guardado automático en la nube
 const COMPACT_MQ = '(max-width: 899px), (max-height: 520px)';
 
 const KEYMAP = { ' ': 'space', ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
@@ -155,6 +156,8 @@ export default function App() {
   const engineRef = useRef(null);
   const editorRef = useRef(null);
   const projectRef = useRef(project);
+  // última versión guardada en la nube (o abierta), como texto: json null = se toma apenas termina de cargar
+  const cloudRef = useRef({ json: null, at: Date.now() });
   projectRef.current = project;
 
   const levelRef = useRef(level);
@@ -211,6 +214,7 @@ export default function App() {
     hist.current = { past: [], future: [], last: 0, skip: false };
     setHistV((v) => v + 1);
     projectRef.current = copy;
+    cloudRef.current = { json: null, at: Date.now() }; // recién abierto: no hay nada nuevo que guardar
     setProject(copy);
     setServerId(sid);
     levelRef.current = 0;
@@ -245,6 +249,50 @@ export default function App() {
     const t = setTimeout(() => saveLocal({ project, serverId }), 700);
     return () => clearTimeout(t);
   }, [project, serverId, playMode]);
+
+  // guardado automático en la nube cada 10 minutos (si hubo cambios). Si el proyecto todavía no estaba en la nube,
+  // se guarda privado; si ya estaba, se actualiza sin cambiar si está publicado en la comunidad.
+  const autoRef = useRef({});
+  autoRef.current = { running, serverId, modal };
+  useEffect(() => {
+    if (playMode) return undefined;
+    let busy = false;
+    const tick = async () => {
+      const { running: r, serverId: sid, modal: m } = autoRef.current;
+      const c = cloudRef.current;
+      const every = (import.meta.env.DEV && window.__autosaveMs) || AUTOSAVE_MS; // en desarrollo se puede acortar para probar
+      if (busy || r || m === 'share' || Date.now() - c.at < every) return;
+      editorRef.current?.flush();
+      const p = projectRef.current, json = JSON.stringify(p);
+      if (c.json == null) { cloudRef.current = { ...c, json }; return; }
+      if (json === c.json) return; // sin cambios desde la última vez
+      busy = true;
+      try {
+        const thumbnail = engineRef.current?.snapshot(240);
+        const id = await autosaveRemote(p, { serverId: sid, thumbnail });
+        cloudRef.current = { json, at: Date.now() };
+        if (id !== sid) {
+          setServerId(id);
+          history.replaceState(null, '', `#/p/${id}`);
+          notify('☁️ Guardé tu proyecto en la nube (sin publicarlo). Se va a guardar solo cada 10 minutos.', 'info', 5000);
+        } else notify('☁️ Guardado automático', 'info', 2000);
+      } catch (e) {
+        cloudRef.current = { ...c, at: Date.now() }; // se vuelve a probar en 10 minutos
+        if (e.message === 'blocked_name') notify('☁️ No se pudo guardar solo: el proyecto está publicado en la comunidad y tiene un nombre que no se puede usar. Cambialo y guardá con 💾.', 'error', 8000);
+      } finally { busy = false; }
+    };
+    const t = setInterval(tick, (import.meta.env.DEV && window.__autosaveMs) ? 500 : 30_000);
+    return () => clearInterval(t);
+  }, [playMode, notify]);
+  // apenas se termina de abrir un proyecto, esa versión es la de partida (lo que cambie después es lo que se guarda)
+  useEffect(() => {
+    const t = setTimeout(() => {
+      if (cloudRef.current.json != null) return;
+      editorRef.current?.flush();
+      cloudRef.current = { ...cloudRef.current, json: JSON.stringify(projectRef.current) };
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [loadKey]);
 
   // teclado
   useEffect(() => {
@@ -383,6 +431,7 @@ export default function App() {
     const thumbnail = engineRef.current?.snapshot(240);
     setAuthor(p.author || '');
     const id = await saveRemote(p, { serverId, thumbnail, shared });
+    cloudRef.current = { json: JSON.stringify(p), at: Date.now() };
     setServerId(id);
     history.replaceState(null, '', `#/p/${id}`);
     return id;

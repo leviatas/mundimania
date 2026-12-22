@@ -377,9 +377,11 @@ export default function App() {
     const eng = engineRef.current;
     if (!eng) return;
     const codes = {};
-    for (const s of toLevels(p).flatMap((l) => l.sprites)) {
-      try { codes[s.id] = generateCode(s.blocks); }
-      catch (e) { notify(`Problema con los bloques de ${s.name}`, 'error'); console.error(e); }
+    for (const l of toLevels(p)) {
+      for (const s of l.sprites) {
+        try { codes[s.id] = generateCode(s.blocks, l.sprites); }
+        catch (e) { notify(`Problema con los bloques de ${s.name}`, 'error'); console.error(e); }
+      }
     }
     // ▶ empieza en el nivel que se está armando (así se prueba cada nivel); el enlace para jugar, en el que se elija abajo
     eng.setProject(p, levelRef.current);

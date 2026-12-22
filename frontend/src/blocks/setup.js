@@ -10,6 +10,7 @@ const Es = EsNS.ADD_COMMENT ? EsNS : Reflect.get(EsNS, 'default');
 import { BLOCKS as PRO_BLOCKS, CATEGORIES, EASY_BLOCKS, EASY_CATEGORIES, VARIABLE_GENERATORS } from './defs.js';
 import { DOCS, helpBus } from './docs.js';
 import { GENRES } from '../kits/genres.js';
+import { registry } from './registry.js';
 
 Blockly.setLocale(Es);
 // Textos de variables más amigables
@@ -163,14 +164,20 @@ export const theme = Blockly.Theme.defineTheme('mundimania', {
 /**
  * Genera el código JS de un objeto a partir del estado serializado de Blockly.
  * Solo se generan los programas que empiezan con un bloque de evento.
+ * sprites: los objetos de SU nivel. Los desplegables ("cuando choco con…") solo aceptan
+ * objetos de la lista y, si no está, Blockly lo cambia por otro: con la lista de otro nivel
+ * la moneda del nivel 2 terminaba esperando al héroe equivocado.
  */
-export function generateCode(blocksState) {
+export function generateCode(blocksState, sprites = null) {
   const ws = new Blockly.Workspace();
+  const prev = registry.sprites;
+  if (sprites) registry.sprites = sprites.map((s) => ({ id: s.id, name: s.name }));
   try {
     if (blocksState) Blockly.serialization.workspaces.load(blocksState, ws, { recordUndo: false });
     return generateFromWorkspace(ws);
   } finally {
     ws.dispose();
+    registry.sprites = prev;
   }
 }
 

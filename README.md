@@ -25,6 +25,8 @@ superpoderes, pensada para usarse cómodamente en **tablet y celular**.
     monedas que giran, gemas, corazones, bandera de meta, cofre, portal, diana, bomba y árbol.
   **Pisos estirables**: al elegir un piso, pared, lava, agua o pinchos en el escenario aparecen manijas para
   estirarlo a lo largo (y a lo alto, en los que se puede); también con “largo %” y “alto %” en el panel del objeto.
+  La puerta 🚪 también se estira a lo largo y a lo alto.
+  **Clic derecho** sobre un objeto del escenario (en modo edición): menú para copiarlo o eliminarlo.
   Trae 5 juegos de ejemplo armados solo con súper bloques. En modo Pro los súper bloques siguen disponibles en la última categoría
   y los dos tipos de bloques se pueden mezclar.
 - **Eventos potentes**: al chocar con otro objeto, al tocar un objeto, al tocar el escenario, mensajes, clones.
@@ -60,6 +62,8 @@ cloudflared Túnel de Cloudflare (perfil "tunnel") → publica "web" en Internet
   de los bloques se escapan, así un proyecto publicado no puede inyectar código.
 - Protecciones para un sitio público infantil: límite de creaciones por IP, filtro de palabras en títulos y apodos,
   y la galería se puede apagar con `GALLERY_ENABLED=false`.
+  Para publicar en la comunidad hay nombres que no se permiten (en el título, el apodo o los nombres de los objetos);
+  se pueden sumar más con `BLOCKED_NAMES=nombre1,nombre2` en el `.env`.
 
 ## Desarrollo local
 

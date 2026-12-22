@@ -503,7 +503,7 @@ export const ART = {
   bandera: { name: 'Meta', w: 1, h: 1.4, draw: flag },
   cofre: { name: 'Cofre', w: 1, h: 0.8, draw: chest },
   portal: { name: 'Portal', w: 0.9, h: 1.3, draw: portal },
-  diana: { name: 'Diana', w: 0.9, h: 0.9, draw: bullseye },
+  diana: { name: 'Blanco', w: 0.9, h: 0.9, draw: bullseye },
   bomba: { name: 'Bomba', w: 0.85, h: 0.85, draw: bomb },
   arbol: { name: 'Árbol', w: 1.4, h: 1.8, draw: tree },
 };
@@ -518,7 +518,10 @@ const STRETCH = {
   piso: 'wh', suelo: 'wh', piedra: 'wh', hielo: 'wh', madera: 'w', nube: 'w',
   ladrillo: 'wh', pared: 'wh', lava: 'wh', agua: 'wh', pinchos: 'w',
 };
-export const stretchOf = (costume) => (typeof costume === 'string' && costume[0] === '#' && STRETCH[costume.slice(1)]) || '';
+/** Emojis que también se estiran (se agranda el dibujo, a lo largo y a lo alto). */
+const STRETCH_EMOJI = { '🚪': 'wh' };
+export const stretchOf = (costume) => (typeof costume !== 'string' ? ''
+  : costume[0] === '#' ? STRETCH[costume.slice(1)] || '' : STRETCH_EMOJI[costume] || '');
 export const STRETCH_LIMITS = { w: [0.3, 12], h: [0.4, 8] };
 
 /** Devuelve la pieza si el disfraz es un dibujo ("#piso"), o null si es un emoji. */

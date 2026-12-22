@@ -7,6 +7,7 @@ services:
     environment:
       GALLERY_ENABLED: ${GALLERY_ENABLED:-true}
       CREATE_LIMIT_PER_HOUR: ${CREATE_LIMIT_PER_HOUR:-60}
+      BLOCKED_NAMES: ${BLOCKED_NAMES:-}
     volumes:
       - mundimania-data:/data
 

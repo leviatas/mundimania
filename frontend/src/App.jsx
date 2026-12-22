@@ -563,7 +563,8 @@ export default function App() {
           <div className="pane-stage">
             <Stage engineRef={engineRef} project={project} level={level} selectedId={selected?.id} running={running} onRun={run} onStop={stop}
               onUndo={undoScene} onRedo={redoScene} canUndo={hist.current.past.length > 0} canRedo={hist.current.future.length > 0}
-              callbacks={stageCallbacks} full={full} setFull={setFull} />
+              callbacks={stageCallbacks} full={full} setFull={setFull}
+              onCopySprite={duplicateSprite} onDeleteSprite={deleteSprite} canDeleteSprite={scene.sprites.length > 1} />
           </div>
           <div className="side-split" role="separator" aria-orientation="horizontal" onPointerDown={dragSplit}
             onDoubleClick={() => setStageScale((v) => (v < 0.99 ? 1 : 0.55))}

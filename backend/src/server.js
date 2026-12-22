@@ -63,6 +63,49 @@ function clean(text, max) {
   return t;
 }
 
+// Nombres que no se pueden publicar en la galería de la comunidad (título, apodo ni nombres de objetos).
+// Se guardan como hash para no dejarlos escritos en el código público; se pueden sumar más con
+// BLOCKED_NAMES=nombre1,nombre2 en el .env. Se comparan palabra por palabra, sin mayúsculas ni tildes,
+// con letras repetidas juntas (Kaaate), números como letras (K4t3), letras sueltas (K a t e) y k = c.
+const NAME_SALT = 'mundimania-nombres:';
+const canonName = (w) => w.replace(/(.)\1+/g, '$1').replace(/k/g, 'c');
+const nameHash = (w) => sha(NAME_SALT + canonName(w)).slice(0, 24);
+const BLOCKED_NAMES = new Set([
+  'f3a09ae20b0721a1dcb71d48', '86bc7aba364e8ed307968741', 'c41fd2b7af09d96f2de5c9c1',
+  '7ea5fb3df2b34a7ede76c762', '7fb05b2aa9593824ffc57a4c', 'c0984f864b66fa36a51c63b5',
+  ...(process.env.BLOCKED_NAMES || '').split(',').map((w) => w.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''))
+    .filter(Boolean).map(nameHash),
+]);
+function hasBlockedName(text) {
+  const base = String(text ?? '').replace(/([a-z\u00e0-\u00ff])([A-Z])/g, '$1 $2') // camelCase: ElJuegoDeKate
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const leet = base.replace(/[4@]/g, 'a').replace(/3/g, 'e').replace(/[1!|]/g, 'i').replace(/0/g, 'o').replace(/[5$]/g, 's').replace(/7/g, 't');
+  for (const t of [base, leet]) {
+    const words = t.split(/[^a-z]+/).filter(Boolean);
+    if (words.some((w) => BLOCKED_NAMES.has(nameHash(w)))) return true;
+    // letras sueltas seguidas: "K a t e", "D.i.d.i"
+    let run = '';
+    for (const w of [...words, '--']) {
+      if (w.length === 1) { run += w; continue; }
+      if (run.length >= 3 && BLOCKED_NAMES.has(nameHash(run))) return true;
+      run = '';
+    }
+  }
+  return false;
+}
+/** Para publicar: qué nombre no se puede usar (o null si está todo bien). */
+function blockedField(body) {
+  if (hasBlockedName(body.title)) return { field: 'title' };
+  if (hasBlockedName(body.author)) return { field: 'author' };
+  const d = body.data || {};
+  for (const l of [d, ...(Array.isArray(d.levels) ? d.levels : [])]) {
+    for (const sp of (Array.isArray(l?.sprites) ? l.sprites : [])) {
+      if (hasBlockedName(sp?.name)) return { field: 'sprite', sprite: String(sp.name).slice(0, 40) };
+    }
+  }
+  return null;
+}
+
 function validThumb(t) {
   if (t == null || t === '') return null;
   if (typeof t !== 'string' || t.length > 200_000) return null;
@@ -161,6 +204,8 @@ async function handle(req, res) {
     const body = await readBody(req);
     const data = validData(body.data);
     if (!data) return send(res, 400, { error: 'invalid_project' });
+    const bad = GALLERY_ENABLED && body.shared && blockedField(body);
+    if (bad) return send(res, 400, { error: 'blocked_name', ...bad });
     const pid = newId();
     const token = newToken();
     q.insert.run(pid, sha(token), clean(body.title, 60) || 'Sin título', clean(body.author, 30),
@@ -180,6 +225,8 @@ async function handle(req, res) {
     const body = await readBody(req);
     const data = validData(body.data);
     if (!data) return send(res, 400, { error: 'invalid_project' });
+    const bad = GALLERY_ENABLED && body.shared && blockedField(body);
+    if (bad) return send(res, 400, { error: 'blocked_name', ...bad });
     q.update.run(clean(body.title, 60) || 'Sin título', clean(body.author, 30), data,
       validThumb(body.thumbnail), GALLERY_ENABLED && body.shared ? 1 : 0, id);
     return send(res, 200, { id });

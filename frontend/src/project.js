@@ -81,9 +81,9 @@ export const setAuthor = (a) => localStorage.setItem(LS_AUTHOR, a);
 
 // ---------- API ----------
 async function api(path, opts = {}) {
-  const r = await fetch('/api' + path, { headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) }, ...opts });
+  const r = await fetch('/api' + path, { ...opts, headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) } });
   const body = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(body.error || `HTTP ${r.status}`);
+  if (!r.ok) throw Object.assign(new Error(body.error || `HTTP ${r.status}`), { info: body });
   return body;
 }
 

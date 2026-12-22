@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
-import { Blockly, registerBlocks, buildToolbox, theme } from '../blocks/setup.js';
+import { Blockly, registerBlocks, buildToolbox, theme, cardBus } from '../blocks/setup.js';
 import { BLOCKS as PRO_BLOCKS, EASY_BLOCKS } from '../blocks/defs.js';
 import { GENRES } from '../kits/genres.js';
+import { expandCard, isCard } from '../blocks/expand.js';
 
 const BLOCKS = [...PRO_BLOCKS, ...EASY_BLOCKS];
 
@@ -44,21 +45,65 @@ function pasteInto(ws, clip) {
   return blocks.length;
 }
 
+/** ¿Se superponen dos rectángulos de Blockly? */
+const hits = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+/**
+ * Abre una tarjeta del modo Fácil que está en el área de trabajo: la reemplaza por los bloques
+ * de verdad que hacen lo mismo, en el mismo lugar, y corre lo que haga falta para que no se encimen.
+ * Devuelve cuántos programas quedaron.
+ */
+function openCard(ws, block) {
+  if (!block || block.isDeadOrDying?.() || !isCard(block.type) || block.getParent()) return 0;
+  const { type } = block;
+  const fields = Blockly.serialization.blocks.save(block, { addCoordinates: false, saveIds: false })?.fields || {};
+  const { scripts } = expandCard({ type, fields });
+  if (!scripts.length) return 0;
+  const xy = block.getRelativeToSurfaceXY();
+  const created = [];
+  const group = Blockly.Events.getGroup();
+  if (!group) Blockly.Events.setGroup(true);
+  try {
+    block.dispose(false);
+    let y = xy.y;
+    for (const sc of scripts) {
+      const b = Blockly.serialization.blocks.append({ ...sc, x: xy.x, y }, ws, { recordUndo: true });
+      created.push(b);
+      y += b.getHeightWidth().height + 30;
+    }
+    // que no queden encima de otros programas: se corren para abajo
+    const others = ws.getTopBlocks(false).filter((b) => !created.includes(b));
+    const placed = [];
+    for (const b of created) {
+      for (let tries = 0; tries < 60; tries++) {
+        const r = b.getBoundingRectangle();
+        const over = [...others, ...placed].find((o) => hits(r, o.getBoundingRectangle()));
+        if (!over) break;
+        b.moveBy(0, over.getBoundingRectangle().bottom - r.top + 30);
+      }
+      placed.push(b);
+    }
+  } finally {
+    if (!group) Blockly.Events.setGroup(false);
+  }
+  return created.length;
+}
+
 const isCompact = () => window.innerWidth < 600 || window.innerHeight < 520;
 
 /**
  * Editor de bloques. Carga los bloques del objeto seleccionado y avisa cada cambio.
  * apiRef expone: flush() (guarda ya), undo(), redo(), cleanUp().
  */
-export default function BlocklyEditor({ sprite, loadKey, variables, onChange, onVariables, apiRef, mode = 'pro', onKit }) {
+export default function BlocklyEditor({ sprite, loadKey, variables, onChange, onVariables, apiRef, mode = 'pro', onKit, onCardOpened, onChallenges }) {
   const divRef = useRef(null);
   const wsRef = useRef(null);
   const loadedIdRef = useRef(null);
   const timerRef = useRef(null);
   const modeRef = useRef(mode);
   modeRef.current = mode;
-  const cbRef = useRef({ onChange, onVariables, onKit });
-  cbRef.current = { onChange, onVariables, onKit };
+  const cbRef = useRef({ onChange, onVariables, onKit, onCardOpened, onChallenges });
+  cbRef.current = { onChange, onVariables, onKit, onCardOpened, onChallenges };
 
   const save = () => {
     clearTimeout(timerRef.current);
@@ -92,8 +137,20 @@ export default function BlocklyEditor({ sprite, loadKey, variables, onChange, on
         ws.registerButtonCallback(`kit:${g.id}:${what}`, () => cbRef.current.onKit?.(g.id, what));
       }
     }
+    ws.registerButtonCallback('challenges', () => cbRef.current.onChallenges?.());
     if (import.meta.env.DEV) { window.__ws = ws; window.__blocklySer = Blockly.serialization; } // para pruebas automáticas
     ws.addChangeListener(Blockly.Events.disableOrphans);
+    // Las tarjetas del modo Fácil se abren apenas se sueltan en el área: se ven sus bloques de verdad.
+    const openLater = (id) => setTimeout(() => {
+      if (ws.isDragging()) return; // se abre al soltarla
+      const b = ws.getBlockById(id);
+      if (b && isCard(b.type) && openCard(ws, b)) cbRef.current.onCardOpened?.(b.type);
+    }, 0);
+    ws.addChangeListener((e) => {
+      if (e.type === Blockly.Events.BLOCK_DRAG && !e.isStart && e.blockId) openLater(e.blockId);
+      // (al deshacer, la tarjeta vuelve como estaba y su evento no se graba: esa no se abre de nuevo)
+      else if (e.type === Blockly.Events.BLOCK_CREATE && e.recordUndo && e.blockId && isCard(e.json?.type)) openLater(e.blockId);
+    });
     ws.addChangeListener((e) => {
       if (e.isUiEvent) return;
       if (e.type === Blockly.Events.VAR_CREATE) cbRef.current.onVariables({ create: e.varName });
@@ -102,6 +159,7 @@ export default function BlocklyEditor({ sprite, loadKey, variables, onChange, on
       clearTimeout(timerRef.current);
       timerRef.current = setTimeout(save, 400);
     });
+    cardBus.open = (b) => { if (openCard(ws, b)) cbRef.current.onCardOpened?.(b.type, true); };
     const ro = new ResizeObserver(() => {
       const c = isCompact();
       if (c !== compact) {
@@ -113,6 +171,7 @@ export default function BlocklyEditor({ sprite, loadKey, variables, onChange, on
     });
     ro.observe(divRef.current);
     return () => {
+      cardBus.open = null;
       ro.disconnect();
       if (timerRef.current) save();
       ws.dispose();
@@ -200,7 +259,7 @@ export default function BlocklyEditor({ sprite, loadKey, variables, onChange, on
         const inputs = {};
         for (const a of d.args || []) if (a._shadow) inputs[a.name] = { shadow: a._shadow };
         const m = ws.getMetricsManager().getViewMetrics(true);
-        const b = Blockly.serialization.blocks.append({ type, inputs, x: m.left + 40, y: m.top + 40 }, ws);
+        const b = Blockly.serialization.blocks.append({ type, inputs, x: m.left + 40, y: m.top + 40 }, ws, { recordUndo: true });
         b.select?.();
         return true;
       },

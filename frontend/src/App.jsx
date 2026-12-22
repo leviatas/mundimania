@@ -33,8 +33,13 @@ const LS_CLIP = 'mundimania:clipboard';
 const readClip = () => { try { return JSON.parse(localStorage.getItem(LS_CLIP)); } catch { return null; } };
 
 function parseHash() {
-  const m = location.hash.match(/^#\/(p|play)\/([A-Za-z0-9_-]{4,20})(?:\?llave=([A-Za-z0-9_-]{16,64}))?/);
-  return m ? { mode: m[1], id: m[2], key: m[3] || null } : null;
+  const m = location.hash.match(/^#\/(p|play)\/([A-Za-z0-9_-]{4,20})(?:\?(.*))?$/);
+  if (!m) return null;
+  const q = new URLSearchParams(m[3] || '');
+  const key = q.get('llave');
+  const nivel = Number(q.get('nivel'));
+  return { mode: m[1], id: m[2], key: key && /^[A-Za-z0-9_-]{16,64}$/.test(key) ? key : null,
+    level: Number.isInteger(nivel) && nivel >= 1 ? nivel - 1 : 0 }; // ?nivel=3: el enlace para jugar empieza en el nivel 3
 }
 
 export default function App() {
@@ -232,7 +237,12 @@ export default function App() {
     Promise.all([loadRemote(route.id), claim])
       .then(([r, claimed]) => {
         const mine = isOwned(r.id);
-        if (playMode) { replaceProject({ ...r.data, title: r.title, author: r.author }, mine ? r.id : null); return; }
+        if (playMode) {
+          replaceProject({ ...r.data, title: r.title, author: r.author }, mine ? r.id : null);
+          const lv = Math.min(route.level, levelCount(r.data) - 1);
+          levelRef.current = lv; setLevel(lv);
+          return;
+        }
         replaceProject({ ...r.data, title: mine ? r.title : `${r.title} (remix)`, author: mine ? r.author : getAuthor() }, mine ? r.id : null);
         history.replaceState(null, '', mine ? `#/p/${r.id}` : '#/');
         if (claimed === true) notify('🔑 Listo: desde este dispositivo ya podés cambiar este proyecto y guardarlo.', 'info', 6000);
@@ -371,7 +381,7 @@ export default function App() {
       try { codes[s.id] = generateCode(s.blocks); }
       catch (e) { notify(`Problema con los bloques de ${s.name}`, 'error'); console.error(e); }
     }
-    // ▶ empieza en el nivel que se está armando (así se prueba cada nivel); el enlace para jugar, en el 1
+    // ▶ empieza en el nivel que se está armando (así se prueba cada nivel); el enlace para jugar, en el que se elija abajo
     eng.setProject(p, levelRef.current);
     eng.start(codes, levelRef.current);
     // el foco no se queda en ▶: así ESPACIO dispara/salta en vez de reiniciar el juego
@@ -562,12 +572,22 @@ export default function App() {
   if (playMode) {
     return (
       <div className={`app play-mode ${running ? 'is-running' : ''}`}>
-        <Stage engineRef={engineRef} project={project} selectedId={null} running={running} onRun={run} onStop={stop}
+        <Stage engineRef={engineRef} project={project} level={level} selectedId={null} running={running} onRun={run} onStop={stop}
           callbacks={stageCallbacks} full setFull={() => {}} editable={false} />
         {!running && <div className="play-footer">
           {loading ? <span>Cargando…</span> : (
             <>
               <span className="play-title">{project.title}{project.author ? ` · por ${project.author}` : ''}</span>
+              {levelCount(project) > 1 && (
+                <span className="play-levels" role="group" aria-label="Empezar en el nivel">
+                  <span>Empezar en</span>
+                  {Array.from({ length: levelCount(project) }, (_, i) => (
+                    <button key={i} className={i === level ? 'is-sel' : ''} aria-pressed={i === level}
+                      title={`Empezar a jugar en el nivel ${i + 1}`}
+                      onClick={() => { levelRef.current = i; setLevel(i); }}>{i + 1}</button>
+                  ))}
+                </span>
+              )}
               <a className="btn-primary" href={`#/p/${route.id}`} onClick={() => setTimeout(() => location.reload(), 0)}>🧩 Ver los bloques</a>
               <a className="btn-ghost" href="#/" onClick={() => setTimeout(() => location.reload(), 0)}>🏠 Crear el mío</a>
             </>

@@ -38,10 +38,18 @@ superpoderes, pensada para usarse cómodamente en **tablet y celular**.
     una piña, quedar K.O., "👉 que el otro haga…", preguntar una cuenta, parpadear, desaparecer…).
   - La cuenta regresiva usa una **variable de verdad** ("⏱️ tiempo"), que se ve en pantalla, y la tarjeta
     "🔢 cuando los puntos llegan a N →" muestra cómo el juego guarda y compara números.
-- **🎯 Desafíos** (botón arriba de los bloques, en ❓ Ayuda y en "Programar" del modo Fácil): cosas que las tarjetas
-  no hacen solas (monedas que valen doble, "si tenés 3 vidas…", un contador con una variable, turbo con una tecla,
-  "repetir 10 veces" crear clones, un enemigo que se enoja con los puntos…). Cada uno tiene una pista y, algunos,
-  "Mostrame cómo"; se marcan solos con ✅ cuando el proyecto ya tiene los bloques que lo resuelven.
+- **🎯 Desafíos del día y ⭐ estrellas** (botón 🎯 arriba de los bloques, ❓ Ayuda, "Programar" del modo Fácil):
+  67 desafíos en 3 niveles (⭐ fáciles, ⭐⭐ medianos, ⭐⭐⭐ difíciles) que no se resuelven con una tarjeta: cambiar
+  números, "si", variables, "repetir", mensajes, clones, preguntas… y algunos de jugar (ganar tu juego, llegar a 20
+  puntos, 3 niveles, un minuto vivo). Están en `frontend/src/challenges.js`.
+  - Cada día hay **3 desafíos del día** (uno de cada nivel, los mismos para todos ese día) que dan **estrellas dobles**;
+    hacer los 3 da +3 ⭐ y sigue la **racha 🔥**. Los demás dan sus estrellas la primera vez.
+  - Se marcan solos: un desafío cuenta cuando el proyecto abierto pasa de no cumplirlo a cumplirlo (abrir un ejemplo
+    que ya lo tiene no vale) y los programas de tarjeta que siguen como vinieron no cuentan. Con "🧩 Mostrame cómo"
+    da 1 ⭐.
+  - Las estrellas se juntan y nunca se gastan: suben el **título** (de 🐣 Aprendiz a 👑 Majestad de los bloques) y
+    destraban **avatares y marcos**. El avatar se ve arriba a la derecha y se puede poner como un objeto del juego.
+    Todo queda guardado en el navegador (`frontend/src/stars.js`).
 - **Eventos potentes**: al chocar con otro objeto, al tocar un objeto, al tocar el escenario, mensajes, clones.
 - **Niveles 🏁**: en Objetos → Niveles se agregan niveles (cada uno es una copia editable del anterior, con sus
   objetos, fondo y tamaño). Se pasa al siguiente con el bloque “pasar al siguiente nivel”, o en el modo Fácil con la

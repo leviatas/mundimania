@@ -1,4 +1,5 @@
 import Modal from './Modal.jsx';
+import { CHALLENGES } from '../challenges.js';
 import VoiceButton from './VoiceButton.jsx';
 import { APP_VERSION_TITLE } from '../version.js';
 
@@ -31,7 +32,7 @@ export default function HelpMenu({ welcome, onPick, onClose }) {
         </button>
         <button className="help-opt" onClick={() => onPick('challenges')}>
           <span className="ho-emoji">🎯</span>
-          <span><b>Desafíos de programación</b><small>Cosas que las tarjetas no hacen solas: “si”, variables, “repetir”…</small></span>
+          <span><b>Desafíos del día ⭐</b><small>3 desafíos nuevos cada día (y {CHALLENGES.length} en total). Ganás estrellas, títulos y avatares.</small></span>
         </button>
         {welcome && <button className="btn-ghost help-later" onClick={onClose}>Ahora no, quiero explorar solo</button>}
         <p className="help-version">{APP_VERSION_TITLE}</p>

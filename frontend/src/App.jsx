@@ -12,7 +12,8 @@ import KitPicker from './components/KitPicker.jsx';
 import CostumeIcon from './components/CostumeIcon.jsx';
 import Challenges from './components/Challenges.jsx';
 import { makePieceSprite, makeStarter, findPlayerId, variablesIn } from './kits/genres.js';
-import { updateChallenges } from './challenges.js';
+import { checkProgress, loadStars, markHelped, setLook, unlocksBetween, titleOf } from './stars.js';
+import Profile, { Avatar } from './components/Profile.jsx';
 import { APP_VERSION_LABEL, APP_VERSION_TITLE } from './version.js';
 import { artOf } from './engine/art.js';
 import { helpBus } from './blocks/docs.js';
@@ -152,6 +153,8 @@ export default function App() {
   const [manual, setManual] = useState(null); // { focus?: tipo de bloque }
   const [kit, setKit] = useState(null); // modo Fácil: { genre, tab: 'start' | 'pieces' }
   const [challenges, setChallenges] = useState(false);
+  const [stars, setStars] = useState(loadStars);
+  const [profile, setProfile] = useState(false);
 
   // cerrar el selector de objeto al tocar afuera
   useEffect(() => {
@@ -411,9 +414,9 @@ export default function App() {
     return c ? { ...s, x: Math.round((s.x || 0) + c.x), y: Math.round((s.y || 0) + c.y) } : s;
   };
 
-  const addSprite = (emoji) => {
+  const addSprite = (emoji, name) => {
     const art = artOf(emoji);
-    const s = atView(newSprite(emoji, art?.name || 'Objeto', scene.sprites));
+    const s = atView(newSprite(emoji, name || art?.name || 'Objeto', scene.sprites));
     s.blocks = null;
     if (art) s.rotation = 'none';
     commitLevel((p) => ({ ...p, sprites: [...p.sprites, s] }));
@@ -531,20 +534,67 @@ export default function App() {
     const p = levelView(latestProject(), levelRef.current);
     const player = findPlayerId(p.sprites.filter((x) => x.id !== selected?.id)) || findPlayerId(p.sprites);
     const sol = c.solution({ player });
+    markHelped(c.id);
+    setStars(loadStars());
     setChallenges(false);
     setView('code');
     setTimeout(() => {
       if (editorRef.current?.pasteAll(sol)) notify(`🧩 Agregué la solución a ${selected?.name}. Miralos bien y probá con ▶.`, 'info', 5000);
     }, 120);
   };
-  // cuando el proyecto logra un desafío, se festeja
+  // ---------- ⭐ desafíos y estrellas ----------
+  // cómo se jugó el proyecto abierto (para los desafíos de jugar: ganar, 20 puntos, 3 niveles…)
+  const playRef = useRef({});
+  useEffect(() => { playRef.current = {}; }, [loadKey]);
+  const loadKeyRef = useRef(loadKey);
+  loadKeyRef.current = loadKey;
+  /** Revisa los desafíos y festeja lo que se ganó. */
+  const checkStars = useCallback(() => {
+    const { st, events, before } = checkProgress(projectRef.current, playRef.current, loadKeyRef.current);
+    setStars(st);
+    if (!events.length) return;
+    const parts = [];
+    for (const e of events) {
+      if (e.bonus) parts.push(`🏅 ¡Los 3 del día! +${e.bonus} ⭐ · racha 🔥 ${e.streak}`);
+      else parts.push(`${e.daily ? '📅' : '🎯'}✅ ${e.c.title} → +${e.stars} ⭐${e.daily && !e.helped ? ' (doble: es del día)' : ''}`);
+    }
+    const got = unlocksBetween(before, st.stars);
+    if (got.length) parts.push(`🎉 ¡Nuevo: ${got.join(' · ')}!`);
+    notify(parts.join('  ·  '), 'info', got.length ? 9000 : 7000);
+    if (titleOf(before) !== titleOf(st.stars)) engineRef.current?.confetti?.();
+  }, [notify]);
+  // cuando el proyecto cambia (con una pausa, para no revisar en cada tecla)
   useEffect(() => {
-    const t = setTimeout(() => {
-      const fresh = updateChallenges(project);
-      if (fresh.length) notify(`🎯✅ ¡Desafío logrado: ${fresh.map((c) => c.title).join(', ')}!`, 'info', 6000);
-    }, 1500);
+    const t = setTimeout(checkStars, 1500);
     return () => clearTimeout(t);
-  }, [project, notify]);
+  }, [project, loadKey, checkStars]);
+  // mientras se juega: los mejores puntos, el nivel más alto, los clones, si se ganó…
+  useEffect(() => {
+    const eng = engineRef.current;
+    if (!running || !eng) return;
+    const t0 = performance.now();
+    const p = playRef.current;
+    const look = () => {
+      let better = false;
+      const up = (k, v) => { if (v > (p[k] || 0)) { p[k] = v; better = true; } };
+      up('maxScore', eng.score || 0);
+      up('maxLevel', (eng.levelIdx || 0) + 1);
+      up('maxClones', eng.sprites.filter((x) => x.isClone && !x.deleted).length);
+      const text = eng.banner?.text || '';
+      const lost = /FIN DEL JUEGO|💀/.test(text);
+      if (!lost) up('longest', Math.floor((performance.now() - t0) / 1000));
+      if (!p.won && /GANASTE|¡Ganó/.test(text)) { p.won = true; better = true; }
+      if (better) checkStars();
+    };
+    const iv = setInterval(look, 500);
+    return () => { clearInterval(iv); look(); };
+  }, [running, checkStars]);
+  const useAvatar = () => {
+    const who = (project.author || getAuthor() || '').trim();
+    addSprite(stars.avatar, who ? who.slice(0, 20) : 'Mi avatar');
+    setProfile(false);
+    notify(`${stars.avatar} ¡Tu avatar ya está en el juego! Programalo como quieras.`);
+  };
 
   // ---------- ayuda: bienvenida, tutorial, recorrido y manual ----------
   useEffect(() => {
@@ -560,6 +610,7 @@ export default function App() {
     if (what === 'tour') setTour(true);
     if (what === 'manual') setManual({});
     if (what === 'challenges') setChallenges(true);
+    if (what === 'stars') setProfile(true);
   };
   const closeWelcome = () => {
     markHelpSeen();
@@ -655,6 +706,10 @@ export default function App() {
         <div className="top-actions">
           <button className="btn-run sm-only" onClick={run} aria-label="Empezar">▶</button>
           <button className="btn-stop sm-only" onClick={stop} aria-label="Detener">■</button>
+          <button className="btn-top btn-stars" onClick={() => setProfile(true)} aria-label={`Mis estrellas: ${stars.stars}`}
+            title={`${titleOf(stars.stars).icon} ${titleOf(stars.stars).name} · tocá para ver tu avatar y tus premios`}>
+            <Avatar st={stars} size={30} /><b>{stars.stars}</b>⭐
+          </button>
           <button className={`btn-top btn-help ${helpPulse ? 'is-pulse' : ''}`} aria-label="Ayuda" title="Tutorial, recorrido y manual" onClick={() => { setHelpPulse(false); setHelp('menu'); }}>❓</button>
           <button className="btn-top" aria-label="Proyectos" onClick={() => setModal('gallery')}>📂<span> Proyectos</span></button>
           <button className="btn-top accent" aria-label="Guardar" onClick={() => setModal('share')}>💾<span> Guardar</span></button>
@@ -734,7 +789,7 @@ export default function App() {
               onDeleteLevel={deleteLevel}
               selectedId={selected?.id}
               onSelect={(id) => { setSelectedId(id); }}
-              onAdd={addSprite}
+              onAdd={(emoji) => addSprite(emoji)}
               onUpdate={updateSprite}
               onDelete={deleteSprite}
               onDuplicate={duplicateSprite}
@@ -775,7 +830,10 @@ export default function App() {
       )}
       {tour && <Tour setView={setView} onClose={() => { setTour(false); setView('code'); }} />}
       {help && <HelpMenu welcome={help === 'welcome'} onPick={pickHelp} onClose={help === 'welcome' ? closeWelcome : () => setHelp(null)} />}
-      {challenges && <Challenges project={project} who={selected?.name} onSolve={solveChallenge} onClose={() => setChallenges(false)} />}
+      {challenges && <Challenges project={project} who={selected?.name} st={stars} onSolve={solveChallenge}
+        onProfile={() => { setChallenges(false); setProfile(true); }} onClose={() => setChallenges(false)} />}
+      {profile && <Profile st={stars} author={project.author || getAuthor()} onLook={(patch) => setStars(setLook(patch))}
+        onUseAvatar={useAvatar} onChallenges={() => { setProfile(false); setChallenges(true); }} onClose={() => setProfile(false)} />}
       {kit && <KitPicker genre={kit.genre} tab={kit.tab} onStart={startGenre} onAdd={addPiece} onClose={() => setKit(null)} />}
       {manual && <Manual mode={mode} focus={manual.focus} onClose={() => setManual(null)} onUse={addBlockFromManual} />}
       {tutorial && <Tutorial project={scene} engineRef={engineRef} editorRef={editorRef} setView={setView}

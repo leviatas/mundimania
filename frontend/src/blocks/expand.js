@@ -314,11 +314,30 @@ function quizHat(who, note, ask, right, wrong) {
 export const isCard = (type) => type in EXPAND;
 
 /** Los programas en los que se abre una tarjeta ({ type, fields }) y las variables que usan. */
+/**
+ * Firma de un programa (su forma, sin ids ni posiciones). Los programas que salen de una tarjeta la
+ * guardan en data: así los desafíos saben si el chico los cambió o siguen como vinieron.
+ * nameOf(bloque) da el nombre de la variable de un bloque (Blockly guarda algunas por id).
+ */
+export function scriptSig(top, nameOf = (b) => b.fields?.VAR?.name) {
+  const canon = (b) => {
+    if (!b) return '';
+    const f = Object.keys(b.fields || {}).sort().map((k) => `${k}=${k === 'VAR' ? nameOf(b) : String(b.fields[k])}`).join(',');
+    const ins = Object.keys(b.inputs || {}).sort().map((k) => `${k}:${canon(b.inputs[k].block || b.inputs[k].shadow)}`).join(';');
+    return `${b.type}(${f}|${ins})${b.next ? '>' + canon(b.next.block) : ''}`;
+  };
+  const str = canon(top);
+  let h = 5381;
+  for (let i = 0; i < str.length; i++) h = ((h * 33) ^ str.charCodeAt(i)) >>> 0;
+  return h.toString(36);
+}
+export const CARD_TAG = 'card:';
+
 export function expandCard(card) {
   const fn = EXPAND[card?.type];
   if (!fn) return { scripts: [], variables: [] };
   const f = cardFields(card);
-  const scripts = fn(f).filter(Boolean);
+  const scripts = fn(f).filter(Boolean).map((s) => ({ ...s, data: CARD_TAG + scriptSig(s) }));
   const variables = new Set();
   const walk = (o) => {
     if (!o || typeof o !== 'object') return;

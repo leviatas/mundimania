@@ -1,46 +1,112 @@
 import { useMemo, useState } from 'react';
 import Modal from './Modal.jsx';
-import { CHALLENGES, allBlocks, doneChallenges } from '../challenges.js';
+import { Avatar } from './Profile.jsx';
+import { CHALLENGES, byId, contextOf } from '../challenges.js';
+import { DAILY_BONUS, liveStreak, rewardOf, titleOf } from '../stars.js';
+
+const LVL = { 1: '⭐', 2: '⭐⭐', 3: '⭐⭐⭐' };
+const LVL_NAME = { 1: 'Fáciles', 2: 'Medianos', 3: 'Difíciles' };
+
+/** Cuánto falta para mañana (los desafíos del día cambian a la medianoche). */
+function untilTomorrow() {
+  const now = new Date(), t = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const m = Math.round((t - now) / 60000), h = Math.floor(m / 60);
+  return h ? `${h} h ${m % 60} min` : `${m} min`;
+}
 
 /**
- * 🎯 Desafíos: cosas que las tarjetas no hacen solas. Se marcan con ✅ cuando el proyecto ya las tiene.
+ * 🎯 Desafíos: los 3 del día (estrellas dobles) y la lista completa.
  * onSolve(challenge) agrega la solución al objeto que se está programando.
  */
-export default function Challenges({ project, who, onSolve, onClose }) {
+export default function Challenges({ project, who, st, onSolve, onProfile, onClose }) {
+  const [tab, setTab] = useState('hoy');
   const [open, setOpen] = useState(null);
-  const done = useMemo(() => {
-    const saved = doneChallenges(), bl = allBlocks(project);
-    return Object.fromEntries(CHALLENGES.map((c) => [c.id, !!saved[c.id] || c.check(bl)]));
-  }, [project]);
-  const count = CHALLENGES.filter((c) => done[c.id]).length;
-  return (
-    <Modal title="🎯 Desafíos de programación" onClose={onClose}>
-      <p className="ch-intro">
-        Estas cosas <b>no</b> se hacen con una tarjeta: hay que meterse en los bloques de adentro y usar
-        “si”, variables, “repetir”… Cuando tu juego lo logra, se marca solo con ✅. <b>{count} de {CHALLENGES.length}</b>
-      </p>
-      <div className="ch-list">
-        {CHALLENGES.map((c) => (
-          <div key={c.id} className={`ch-item ${done[c.id] ? 'is-done' : ''}`}>
-            <button className="ch-head" onClick={() => setOpen(open === c.id ? null : c.id)} aria-expanded={open === c.id}>
-              <span className="ch-icon">{done[c.id] ? '✅' : c.icon}</span>
-              <span className="ch-text"><b>{c.title}</b><small>{c.text}</small></span>
-              <span className="ch-tag">{c.concept}</span>
-            </button>
-            {open === c.id && (
-              <div className="ch-body">
-                <p>💡 {c.hint}</p>
-                {c.solution && (
-                  <div className="ch-sol">
-                    <button className="btn-ghost" onClick={() => onSolve(c)}>🧩 Mostrame cómo (lo agrego a {who})</button>
-                    {c.solutionNote && <small>{c.solutionNote}</small>}
-                  </div>
-                )}
+  const ctx = useMemo(() => contextOf(project), [project]);
+  const now = (c) => { try { return !!c.check(ctx); } catch { return false; } };
+  const daily = st.daily.ids.map((id) => byId[id]);
+  const earnedCount = CHALLENGES.filter((c) => st.earned[c.id]).length;
+  const t = titleOf(st.stars);
+  const streak = liveStreak(st);
+
+  const item = (c, { isDaily = false } = {}) => {
+    const done = isDaily ? !!st.daily.done[c.id] : !!st.earned[c.id];
+    const reward = rewardOf(st, c);
+    const key = (isDaily ? 'd:' : '') + c.id;
+    return (
+      <div key={key} className={`ch-item ${done ? 'is-done' : ''} ${isDaily ? 'is-daily' : ''}`}>
+        <button className="ch-head" onClick={() => setOpen(open === key ? null : key)} aria-expanded={open === key}>
+          <span className="ch-icon">{done ? '✅' : c.icon}</span>
+          <span className="ch-text">
+            <b>{c.title}</b>
+            <small>{c.text}</small>
+          </span>
+          <span className="ch-side">
+            <span className="ch-lvl" title={`Nivel ${c.lvl}`}>{LVL[c.lvl]}</span>
+            {done ? <span className="ch-got">¡Hecho!</span>
+              : reward > 0 ? <span className="ch-reward">+{reward} ⭐</span>
+                : <span className="ch-got">ya lo hiciste</span>}
+          </span>
+        </button>
+        {open === key && (
+          <div className="ch-body">
+            <p><span className="ch-tag">{c.concept}</span></p>
+            <p>💡 {c.hint}</p>
+            {!done && now(c) && <p className="ch-warn">👀 Tu proyecto ya lo tiene desde antes. Para ganar las estrellas, armalo de nuevo (o en otro juego).</p>}
+            {c.solution && !done && (
+              <div className="ch-sol">
+                <button className="btn-ghost" onClick={() => onSolve(c)}>🧩 Mostrame cómo (lo agrego a {who})</button>
+                <small>{c.solutionNote ? c.solutionNote + ' ' : ''}Con ayuda ganás 1 ⭐.</small>
               </div>
             )}
           </div>
-        ))}
+        )}
       </div>
+    );
+  };
+
+  return (
+    <Modal title="🎯 Desafíos" onClose={onClose}>
+      <button className="ch-me" onClick={onProfile} title="Mis estrellas, mi avatar y mi título">
+        <Avatar st={st} size={46} />
+        <span className="ch-me-text">
+          <b>{t.icon} {t.name}</b>
+          <small>{earnedCount} de {CHALLENGES.length} desafíos · tocá para elegir tu avatar</small>
+        </span>
+        <span className="ch-me-stars">{st.stars} ⭐</span>
+        {streak > 0 && <span className="ch-me-streak" title="Días seguidos completando los 3 desafíos del día">🔥 {streak}</span>}
+      </button>
+
+      <div className="tabs ch-tabs" role="tablist">
+        <button role="tab" className={`tab ${tab === 'hoy' ? 'is-sel' : ''}`} aria-selected={tab === 'hoy'} onClick={() => setTab('hoy')}>📅 Hoy</button>
+        <button role="tab" className={`tab ${tab === 'todos' ? 'is-sel' : ''}`} aria-selected={tab === 'todos'} onClick={() => setTab('todos')}>📚 Todos ({CHALLENGES.length})</button>
+      </div>
+
+      {tab === 'hoy' ? (
+        <>
+          <p className="ch-intro">
+            Los <b>desafíos del día</b> dan <b>estrellas dobles</b>. Si hacés los 3, ganás <b>+{DAILY_BONUS} ⭐</b> extra y
+            tu racha 🔥 sigue. Se marcan solos cuando tu juego lo logra.
+          </p>
+          <div className="ch-list">{daily.map((c) => item(c, { isDaily: true }))}</div>
+          <p className={`ch-bonus ${st.daily.bonus ? 'is-done' : ''}`}>
+            {st.daily.bonus ? `🏅 ¡Hiciste los 3 de hoy! +${DAILY_BONUS} ⭐` : `🏅 Los 3 de hoy: ${daily.filter((c) => st.daily.done[c.id]).length} de 3`}
+            <small>Desafíos nuevos en {untilTomorrow()}</small>
+          </p>
+        </>
+      ) : (
+        <>
+          <p className="ch-intro">
+            Estas cosas <b>no</b> se hacen con una tarjeta: hay que meterse en los bloques de adentro y usar “si”, variables,
+            “repetir”… Cada uno da sus estrellas la primera vez que lo lográs.
+          </p>
+          {[1, 2, 3].map((lvl) => (
+            <div key={lvl} className="ch-group">
+              <h3>{LVL[lvl]} {LVL_NAME[lvl]} <small>{CHALLENGES.filter((c) => c.lvl === lvl && st.earned[c.id]).length} de {CHALLENGES.filter((c) => c.lvl === lvl).length}</small></h3>
+              <div className="ch-list">{CHALLENGES.filter((c) => c.lvl === lvl).map((c) => item(c))}</div>
+            </div>
+          ))}
+        </>
+      )}
     </Modal>
   );
 }

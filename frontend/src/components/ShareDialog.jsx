@@ -2,6 +2,15 @@ import { useState } from 'react';
 import Modal from './Modal.jsx';
 import { ownerKey } from '../project.js';
 
+/** Por qué no se puede publicar: hay un nombre que no se permite en la galería de la comunidad. */
+function blockedMsg(info = {}) {
+  const where = info.field === 'title' ? 'el nombre del proyecto'
+    : info.field === 'author' ? 'tu apodo'
+    : `el nombre del objeto “${info.sprite || ''}”`;
+  return `🚫 Para publicar en la comunidad, cambiá ${where}: tiene un nombre que no se puede usar. `
+    + '(Si no lo publicás en la galería, lo podés guardar igual.)';
+}
+
 export default function ShareDialog({ project, serverId, onClose, onSave, onChangeMeta }) {
   const [shared, setShared] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -19,7 +28,8 @@ export default function ShareDialog({ project, serverId, onClose, onSave, onChan
   const save = async () => {
     setBusy(true); setError(null);
     try { setSavedId(await onSave({ shared })); }
-    catch (e) { setError(e.message === 'too_many' ? 'Guardaste muchas veces seguidas, esperá un ratito.'
+    catch (e) { setError(e.message === 'blocked_name' ? blockedMsg(e.info)
+      : e.message === 'too_many' ? 'Guardaste muchas veces seguidas, esperá un ratito.'
       : e.message === 'too_large' ? 'El proyecto quedó muy pesado (¿muchas imágenes de fondo?). Sacá alguna y probá de nuevo.'
       : 'No se pudo guardar. ¿Hay internet?'); }
     finally { setBusy(false); }

@@ -82,7 +82,7 @@ export const GENRES = [
       { id: 'monstruo', costume: '👹', name: 'Monstruo', desc: 'Rival de la compu, más fuerte', x: 150, y: -140, size: 120,
         cards: [card('ez_fighter', { CTRL: 'cpu', HP: 16 })] },
       { id: 'tarima', costume: '#piedra', name: 'Tarima', desc: 'Plataforma para saltar arriba', rotation: 'none', y: -80, cards: [card('ez_platform')] },
-      { id: 'diana', costume: '#diana', name: 'Diana', desc: 'Aguanta 5 golpes y da un punto', cards: [card('ez_health', { N: 5 }), card('ez_anim', { KIND: 'float' })] },
+      { id: 'diana', costume: '#diana', name: 'Blanco', desc: 'Aguanta 5 golpes y da un punto', cards: [card('ez_health', { N: 5 }), card('ez_anim', { KIND: 'float' })] },
       { id: 'cajon', costume: '#caja', name: 'Caja rompible', desc: 'Se rompe con 3 golpes', rotation: 'none', y: -150, size: 90,
         cards: [card('ez_health', { N: 3 }), card('ez_platform')] },
       { id: 'pocion', costume: '#corazon', name: 'Energía', desc: 'Le devuelve energía al que la toca', cards: [card('ez_touch', { TARGET: P, ACTION: 'heal_other' }), card('ez_anim', { KIND: 'float' })] },

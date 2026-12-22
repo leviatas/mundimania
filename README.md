@@ -62,6 +62,8 @@ cloudflared Túnel de Cloudflare (perfil "tunnel") → publica "web" en Internet
   de los bloques se escapan, así un proyecto publicado no puede inyectar código.
 - Protecciones para un sitio público infantil: límite de creaciones por IP, filtro de palabras en títulos y apodos,
   y la galería se puede apagar con `GALLERY_ENABLED=false`.
+  Para publicar en la comunidad hay nombres que no se permiten (en el título, el apodo o los nombres de los objetos);
+  se pueden sumar más con `BLOCKED_NAMES=nombre1,nombre2` en el `.env`.
 
 ## Desarrollo local
 

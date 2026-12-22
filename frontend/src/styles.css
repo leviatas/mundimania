@@ -622,9 +622,11 @@ button.card .card-title { padding-bottom: 10px; }
   .swap-tools { display: flex; }
   /* bloques y objetos intercambiados: objetos a la izquierda; escenario y bloques a la derecha */
   .workspace.is-swapped {
-    display: grid; grid-template-columns: minmax(260px, 1fr) 16px minmax(300px, var(--side-w, clamp(340px, 38vw, 580px)));
+    display: grid; grid-template-columns: minmax(260px, 1fr) 16px minmax(300px, var(--side-w, clamp(420px, 56vw, 880px)));
     grid-template-rows: auto 22px minmax(0, 1fr);
   }
+  /* el escenario no se come todo el alto: abajo tienen que entrar los bloques */
+  .is-swapped .pane-stage .stage-wrap:not(.is-full) .stage-box { width: min(calc(var(--stage-scale, 1) * 100%), 68vh); }
   .is-swapped .pane-side { display: contents; }
   .is-swapped .pane-sprites { grid-column: 1; grid-row: 1 / 4; }
   .is-swapped .code-split { grid-column: 2; grid-row: 1 / 4; width: auto; }

@@ -57,11 +57,16 @@ export default function App() {
     return v >= 0.35 && v <= 1 ? v : 1;
   });
   const sideRef = useRef(null);
-  // computadora y tablet: los bloques y el panel de objetos pueden intercambiar de lugar (se guarda)
-  const [swapped, setSwapped] = useState(() => localStorage.getItem('mundimania:swapPanes') === '1');
+  // computadora y tablet: los bloques y el panel de objetos pueden intercambiar de lugar (se guarda para cada modo).
+  // En Fácil vienen intercambiados: objetos y niveles a la izquierda, escenario a la derecha y los bloques abajo.
+  const [swapPref, setSwapPref] = useState(() => ({
+    facil: localStorage.getItem('mundimania:swapPanes:facil') !== '0',
+    pro: localStorage.getItem('mundimania:swapPanes') === '1',
+  }));
   useEffect(() => {
-    if (swapped) localStorage.setItem('mundimania:swapPanes', '1'); else localStorage.removeItem('mundimania:swapPanes');
-  }, [swapped]);
+    localStorage.setItem('mundimania:swapPanes:facil', swapPref.facil ? '1' : '0');
+    if (swapPref.pro) localStorage.setItem('mundimania:swapPanes', '1'); else localStorage.removeItem('mundimania:swapPanes');
+  }, [swapPref]);
   // ancho del costado (escenario + objetos): se agranda corriendo la barrita hacia la izquierda
   const [sideW, setSideW] = useState(() => {
     const v = Number(localStorage.getItem('mundimania:sideW'));
@@ -308,9 +313,15 @@ export default function App() {
     onSelect: (id) => setSelectedId(id),
   }), [notify, updateSprite]);
 
+  /** Corre el objeto nuevo a la parte del escenario que se está mirando (sus x e y vienen pensadas para la pantalla inicial). */
+  const atView = (s) => {
+    const c = engineRef.current?.viewCenter();
+    return c ? { ...s, x: Math.round((s.x || 0) + c.x), y: Math.round((s.y || 0) + c.y) } : s;
+  };
+
   const addSprite = (emoji) => {
     const art = artOf(emoji);
-    const s = newSprite(emoji, art?.name || 'Objeto', scene.sprites);
+    const s = atView(newSprite(emoji, art?.name || 'Objeto', scene.sprites));
     s.blocks = null;
     if (art) s.rotation = 'none';
     commitLevel((p) => ({ ...p, sprites: [...p.sprites, s] }));
@@ -380,6 +391,8 @@ export default function App() {
 
   // ---------- modo Fácil (súper bloques) / Pro (todos los bloques) ----------
   const mode = projectMode(project);
+  const swapped = swapPref[mode];
+  const setSwapped = (f) => setSwapPref((p) => ({ ...p, [mode]: typeof f === 'function' ? f(p[mode]) : f }));
   const setMode = (m) => {
     if (m === mode) return;
     commit((p) => ({ ...p, mode: m }));
@@ -402,7 +415,7 @@ export default function App() {
   };
   const addPiece = (piece) => {
     const p = levelView(latestProject(), levelRef.current);
-    const s = makePieceSprite(piece, p.sprites);
+    const s = atView(makePieceSprite(piece, p.sprites));
     commitLevel((q) => ({ ...q, sprites: [...q.sprites, s] }));
     setSelectedId(s.id);
     notify(`➕ Agregué ${s.name}. Arrastralo en el escenario a donde quieras.`);

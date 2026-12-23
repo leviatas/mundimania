@@ -39,6 +39,9 @@ superpoderes, pensada para usarse cómodamente en **tablet y celular**.
     una piña, quedar K.O., "👉 que el otro haga…", preguntar una cuenta, parpadear, desaparecer…).
   - La cuenta regresiva usa una **variable de verdad** ("⏱️ tiempo"), que se ve en pantalla, y la tarjeta
     "🔢 cuando los puntos llegan a N →" muestra cómo el juego guarda y compara números.
+- **🔒 Candado de los bloques** (botón 🔓/🔒 arriba de los bloques): con los bloques trabados no se mueven ni se
+  borran; arrastrar con el dedo o el mouse mueve el área, así se puede recorrer el código sin desarmarlo. Se recuerda
+  en el navegador y no cambia lo que se guarda.
 - **🎯 Desafíos del día y ⭐ estrellas** (botón 🎯 arriba de los bloques, ❓ Ayuda, "Programar" del modo Fácil):
   67 desafíos en 3 niveles (⭐ fáciles, ⭐⭐ medianos, ⭐⭐⭐ difíciles) que no se resuelven con una tarjeta: cambiar
   números, "si", variables, "repetir", mensajes, clones, preguntas… y algunos de jugar (ganar tu juego, llegar a 20

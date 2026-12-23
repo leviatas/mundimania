@@ -751,3 +751,10 @@ button.card .card-title { padding-bottom: 10px; }
 .pf-note { font-size: 13px; color: var(--muted); margin: 0; }
 .ch-coach { height: auto; min-height: 42px; padding: 8px 14px; margin: 0 0 8px; text-align: left; white-space: normal; }
 .coach-card { z-index: 97; }
+/* 🔒 bloques trabados */
+.pane-tools button.btn-lock.is-on { background: #fff4d6; border-color: var(--accent); }
+.blockly-host.is-locked::after { content: '🔒 Bloques trabados'; position: absolute; right: 70px; top: 8px; z-index: 5; pointer-events: none;
+  padding: 4px 10px; border-radius: 12px; background: rgba(255,244,214,.95); border: 2px solid var(--accent); font-size: 13px; font-weight: 800; color: #6b5200; }
+@media (max-width: 899px), (max-height: 520px) {
+  .blockly-host.is-locked::after { content: '🔒'; right: 6px; top: 6px; padding: 2px 6px; font-size: 14px; }
+}

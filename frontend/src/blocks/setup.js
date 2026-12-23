@@ -51,6 +51,17 @@ const catColour = Object.fromEntries([...CATEGORIES, ...EASY_CATEGORIES].map((c)
 const HAT_KINDS = new Set(['hat']);
 
 let registered = false;
+/**
+ * 🔒 Candado: con el área de bloques trabada (ws.mundiLocked) los programas no se mueven ni se borran,
+ * así se puede recorrer el código con el dedo sin desarmarlo. No cambia lo que se guarda: lo que se
+ * guarda es isOwnMovable/isOwnDeletable, y acá se cambia solo la respuesta de isMovable/isDeletable.
+ */
+const lockedWs = (b) => !!b.workspace?.mundiLocked;
+const origMovable = Blockly.BlockSvg.prototype.isMovable;
+Blockly.BlockSvg.prototype.isMovable = function () { return !lockedWs(this) && origMovable.call(this); };
+const origDeletable = Blockly.BlockSvg.prototype.isDeletable;
+Blockly.BlockSvg.prototype.isDeletable = function () { return !lockedWs(this) && origDeletable.call(this); };
+
 export function registerBlocks() {
   if (registered) return;
   registered = true;

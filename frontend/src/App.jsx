@@ -11,6 +11,7 @@ import HelpMenu from './components/HelpMenu.jsx';
 import KitPicker from './components/KitPicker.jsx';
 import CostumeIcon from './components/CostumeIcon.jsx';
 import Challenges from './components/Challenges.jsx';
+import DailyPopup, { dailySeenToday, markDailySeen, dailyPending } from './components/DailyPopup.jsx';
 import CardCoach from './components/CardCoach.jsx';
 import { cardData } from './blocks/expand.js';
 import { makePieceSprite, makeStarter, findPlayerId, variablesIn } from './kits/genres.js';
@@ -162,6 +163,9 @@ export default function App() {
   const [challenges, setChallenges] = useState(false);
   const [stars, setStars] = useState(loadStars);
   const [profile, setProfile] = useState(false);
+  // 📅 la primera vez que se entra en el día se muestran los desafíos de hoy (después de la bienvenida, si la hay)
+  const [daily, setDaily] = useState(() => !playMode && tourDone() && !dailySeenToday() && dailyPending(loadStars()) > 0);
+  useEffect(() => { if (daily) markDailySeen(); }, [daily]);
   const [coach, setCoach] = useState(null); // tutorial de abrir y achicar una tarjeta (para un desafío)
 
   // cerrar el selector de objeto al tocar afuera
@@ -224,6 +228,7 @@ export default function App() {
 
   // registro de nombres para los desplegables de bloques
   registry.sprites = scene.sprites.map((s) => ({ id: s.id, name: s.name }));
+  registry.levels = levelCount(project);
 
   const replaceProject = useCallback((p, sid = null) => {
     editorRef.current?.flush();
@@ -643,6 +648,7 @@ export default function App() {
     markHelpSeen();
     setHelp(null);
     setHelpPulse(true);
+    if (!dailySeenToday() && dailyPending(stars) > 0) { setDaily(true); return; }
     notify('Cuando quieras, tocá ❓ arriba: ahí están el tutorial, el recorrido y el manual');
   };
   /** Empieza el proyecto del tutorial. Devuelve el id del gato (o null si el usuario no quiso). */
@@ -737,6 +743,11 @@ export default function App() {
             title={`${titleOf(stars.stars).icon} ${titleOf(stars.stars).name} · tocá para ver tu avatar y tus premios`}>
             <Avatar st={stars} size={30} /><b>{stars.stars}</b>⭐
           </button>
+          <button className="btn-top btn-daily" onClick={() => setChallenges(true)}
+            aria-label={dailyPending(stars) ? `Desafíos: faltan ${dailyPending(stars)} de hoy` : 'Desafíos'}
+            title="Desafíos del día: estrellas dobles">🎯<span> Desafíos</span>
+            {dailyPending(stars) > 0 && <i className="top-badge">{dailyPending(stars)}</i>}
+          </button>
           <button className={`btn-top btn-help ${helpPulse ? 'is-pulse' : ''}`} aria-label="Ayuda" title="Tutorial, recorrido y manual" onClick={() => { setHelpPulse(false); setHelp('menu'); }}>❓</button>
           <button className="btn-top" aria-label="Proyectos" onClick={() => setModal('gallery')}>📂<span> Proyectos</span></button>
           <button className="btn-top accent" aria-label="Guardar" onClick={() => setModal('share')}>💾<span> Guardar</span></button>
@@ -771,7 +782,10 @@ export default function App() {
                   setLocked(on);
                   notify(on ? '🔒 Bloques trabados: podés recorrer el código sin moverlos. Para cambiarlos, tocá 🔒 otra vez.' : '🔓 Bloques destrabados: ya los podés mover.', 'info', 3500);
                 }}>{locked ? '🔒' : '🔓'}</button>
-              <button onClick={() => setChallenges(true)} title="Desafíos de programación" aria-label="Desafíos">🎯</button>
+              <button className="btn-daily-pane" onClick={() => setChallenges(true)} title="Desafíos de programación"
+                aria-label={dailyPending(stars) ? `Desafíos: faltan ${dailyPending(stars)} de hoy` : 'Desafíos'}>🎯
+                {dailyPending(stars) > 0 && <i className="top-badge">{dailyPending(stars)}</i>}
+              </button>
             </div>
             <div className="pane-tools copy-tools">
               <button onClick={copyPrograms} title={`Copiar todos los programas de ${selected?.name}`} aria-label="Copiar programas">📋</button>
@@ -867,6 +881,7 @@ export default function App() {
       {help && <HelpMenu welcome={help === 'welcome'} onPick={pickHelp} onClose={help === 'welcome' ? closeWelcome : () => setHelp(null)} />}
       {coach && <CardCoach key={coach.id} c={coach} editorRef={editorRef} getProject={latestProject}
         prepare={() => prepareCoach(coach)} onClose={() => setCoach(null)} />}
+      {daily && <DailyPopup st={stars} onGo={() => { setDaily(false); setChallenges(true); }} onClose={() => setDaily(false)} />}
       {challenges && <Challenges project={project} who={selected?.name} st={stars} onSolve={solveChallenge}
         onCoach={(c) => { setChallenges(false); setCoach(c); }}
         onProfile={() => { setChallenges(false); setProfile(true); }} onClose={() => setChallenges(false)} />}

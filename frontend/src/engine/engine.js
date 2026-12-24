@@ -1005,6 +1005,14 @@ export class Engine {
         E.level = v; E.hud.level = true;
       },
       nextLevel: (door, who) => E.requestLevel(E.levelIdx + 1, door, who),
+      // la puerta lleva al siguiente nivel, a uno elegido (1, 2, …) o a ganar (pasar "después del último")
+      goThroughDoor: (door, who, dest) => {
+        const n = Math.round(Number(dest));
+        const i = dest === 'win' ? E.levelCount
+          : Number.isFinite(n) && n >= 1 && n <= E.levelCount ? n - 1
+            : E.levelIdx + 1;
+        E.requestLevel(i, door, who);
+      },
       getLevel: () => E.level,
       win: () => { E.banner = { text: '¡GANASTE! 🏆', color: '#ffd93d', until: Infinity }; E.confetti(); playSound('ganar'); E.halt(); },
       lose: () => { E.banner = { text: '💀 FIN DEL JUEGO', color: '#ff6b6b', until: Infinity }; playSound('perder'); E.halt(); },

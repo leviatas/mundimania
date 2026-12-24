@@ -3,7 +3,7 @@ import { getBackground, isImageBg, W, H, EMOJI_FONT } from './backgrounds.js';
 import { bodyProfile, bodyExtents, drawBody } from './bodies.js';
 import { playSound, playNote, speak, setVolume, audioUnlock, stopSpeech } from './audio.js';
 import { createEasy } from './easy.js';
-import { artOf, drawArt, stretchOf, STRETCH_LIMITS } from './art.js';
+import { artOf, drawArtCached, bitmapCached, scaleOf, stretchOf, STRETCH_LIMITS } from './art.js';
 
 const STOP = Object.freeze({ __stop: true });
 const MAX_CLONES = 300;
@@ -32,6 +32,7 @@ const worldOf = (p) => {
   const { w, h } = stageSize(p);
   return { minX: -W / 2, maxX: -W / 2 + W * w, minY: -H / 2, maxY: -H / 2 + H * h };
 };
+const NONE = [];
 const KEY_LABEL = { left: '⬅️', right: '➡️', up: '⬆️', down: '⬇️', space: 'ESPACIO' };
 /** Cómo se maneja un objeto, sacado de su programa (para el cartel del principio). */
 function helpFromCode(code) {
@@ -95,6 +96,11 @@ class Sprite {
     if (this.trail) this.E.penLine(this, ox, oy);
   }
 
+  // pared y caja empujable: al cambiar, se rehacen las listas del cuadro (ver Engine.withProp)
+  get wall() { return !!this._wall; }
+  set wall(v) { if (!!v !== !!this._wall) { this._wall = !!v; this.E._flFrame = -1; } }
+  get pushable() { return !!this._pushable; }
+  set pushable(v) { if (!!v !== !!this._pushable) { this._pushable = !!v; this.E._flFrame = -1; } }
   get half() { return (BASE_FONT * this.size) / 100 * 0.42; }
   /** Cuerpo dibujado (si el disfraz es solo una cabeza) o null. */
   get profile() { const k = this.costumes[this.costume]; return artOf(k) ? null : bodyProfile(k, this.body); }
@@ -107,6 +113,14 @@ class Sprite {
   }
   /** Media anchura y media altura de la figura (con cuerpo, si tiene). */
   get ext() {
+    // se pide muchísimas veces por cuadro (choques, pisos, paredes): se recalcula solo si cambió algo
+    const k = this.costumes[this.costume], c = this._extKey;
+    if (c && c[0] === k && c[1] === this.size && c[2] === this.sw && c[3] === this.sh && c[4] === this.body) return this._ext;
+    this._extKey = [k, this.size, this.sw, this.sh, this.body];
+    this._ext = this.extNow();
+    return this._ext;
+  }
+  extNow() {
     const a = this.art;
     if (a) {
       const fs = (BASE_FONT * this.size) / 100, st = this.stretch;
@@ -227,8 +241,8 @@ class Sprite {
       const p = this.E.pointer;
       return p.x >= a.l && p.x <= a.r && p.y >= a.b && p.y <= a.t;
     }
-    for (const o of this.E.sprites) {
-      if (o === this || o.templateId !== t || !o.visible || o.deleted) continue;
+    for (const o of this.E.byTemplate(t)) {
+      if (o === this || !o.visible || o.deleted) continue;
       const b = o.bbox();
       // un poquito de margen para que el choque se sienta "justo"
       const m = 0.8;
@@ -319,7 +333,7 @@ export class Engine {
     this.timerStart = performance.now();
     this.answer = '';
     this.particles = [];
-    this.penCtx.clearRect(0, 0, this.pen.width, this.pen.height);
+    this.penCtx.clearRect(0, 0, this.pen.width, this.pen.height); this.penUsed = false;
   }
 
   /** Ajusta el mundo al tamaño del escenario del proyecto (y la hoja del lápiz para que lo cubra entero). */
@@ -455,7 +469,7 @@ export class Engine {
     this.cam = { x: 0, y: 0 }; this.followed = null;
     this.particles = [];
     this.applyWorld();
-    this.penCtx.clearRect(0, 0, this.pen.width, this.pen.height);
+    this.penCtx.clearRect(0, 0, this.pen.width, this.pen.height); this.penUsed = false;
     this.buildFromDesign(false);
     this.banner = { text: `🏁 Nivel ${this.level}`, color: '#fff', until: performance.now() + 1500 };
     playSound('ganar');
@@ -906,6 +920,7 @@ export class Engine {
 
   // ---------- efectos ----------
   penLine(s, ox, oy) {
+    this.penUsed = true;
     const c = this.penCtx;
     c.save();
     this.penTransform(c);
@@ -984,8 +999,8 @@ export class Engine {
       explode: (s, e) => E.explode(s, e),
       confetti: () => E.confetti(),
       shake: (m) => { E.shakeMag = Math.max(E.shakeMag, clamp(m, 0, 40)); },
-      stamp: (s) => E.drawSprite(E.penCtx, s, true),
-      clearPen: () => E.penCtx.clearRect(0, 0, E.pen.width, E.pen.height),
+      stamp: (s) => { E.penUsed = true; E.drawSprite(E.penCtx, s, true); },
+      clearPen: () => { E.penCtx.clearRect(0, 0, E.pen.width, E.pen.height); E.penUsed = false; },
       flash: (c) => { E.flashColor = c === 'rainbow' ? RAINBOW[Math.floor(Math.random() * RAINBOW.length)] : c; E.flashUntil = performance.now() + 250; },
       follow: (s) => {
         E.followed = s;
@@ -1028,9 +1043,38 @@ export class Engine {
     return this.cb.onAsk ? this.cb.onAsk(fmt(q)) : Promise.resolve(window.prompt(fmt(q)) || '');
   }
 
+  // ---------- listas por cuadro ----------
+  // Con muchos objetos, revisar "¿toco a X?" o "¿hay una pared acá?" recorriendo todos los objetos cada
+  // vez se vuelve lento (cada uno contra todos). Estas listas se arman una vez por cuadro.
+  frameLists() {
+    if (this._flFrame !== this.frameNo || this._flCount !== this.sprites.length) {
+      this._flFrame = this.frameNo; this._flCount = this.sprites.length;
+      this._fl = { byT: null };
+    }
+    return this._fl;
+  }
+  /** Los objetos (y sus copias) que salieron de ese objeto del proyecto. */
+  byTemplate(t) {
+    const fl = this.frameLists();
+    if (!fl.byT) {
+      fl.byT = new Map();
+      for (const o of this.sprites) {
+        const l = fl.byT.get(o.templateId);
+        if (l) l.push(o); else fl.byT.set(o.templateId, [o]);
+      }
+    }
+    return fl.byT.get(t) || NONE;
+  }
+  /** Los objetos visibles que tienen esa propiedad (wall, pushable, solid…). */
+  withProp(prop) {
+    const fl = this.frameLists();
+    return (fl[prop] ||= this.sprites.filter((o) => o[prop] && o.visible && !o.deleted));
+  }
+
   // ---------- bucle principal ----------
   tick = () => {
     this._raf = requestAnimationFrame(this.tick);
+    this.frameNo = (this.frameNo || 0) + 1;
     if (this.running && this.intro) {
       // en pausa: se dibuja todo quieto y no avanza ningún programa
       if (!this.intro.shown) { this.intro.shown = true; this.cb.onIntro?.({ text: this.intro.text, lines: this.introLines() }); }
@@ -1278,7 +1322,7 @@ export class Engine {
     if (bright) f.push(`brightness(${clamp(100 + bright, 0, 300)}%)`);
     if (f.length) c.filter = f.join(' ');
     if (s.art) {
-      drawArt(c, s.costumes[s.costume], fs, performance.now() / 1000 + (s.seed || 0), Infinity, s.sw, s.sh);
+      drawArtCached(c, s.costumes[s.costume], fs, performance.now() / 1000 + (s.seed || 0), s.sw, s.sh);
       c.restore();
       return;
     }
@@ -1288,17 +1332,22 @@ export class Engine {
       c.restore();
       return;
     }
-    // sombrita suave para que el emoji no parezca pegado al fondo
-    if (!onPen && this.sprites.length < 120) {
-      c.shadowColor = 'rgba(20,20,60,.28)'; c.shadowBlur = fs * 0.12; c.shadowOffsetY = fs * 0.05;
-    }
     const st = s.stretch; // la puerta estirada: el emoji se agranda a lo largo y a lo alto
     if (st) c.scale(st.includes('w') ? s.sw : 1, st.includes('h') ? s.sh : 1);
-    c.font = `${fs}px ${EMOJI_FONT}`;
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    c.fillStyle = '#222';
-    c.fillText(s.costumes[s.costume] ?? '❓', 0, fs * 0.06);
+    // el emoji (con su sombrita suave, para que no parezca pegado al fondo) se dibuja una vez y se pega como imagen
+    const em = s.costumes[s.costume] ?? '❓';
+    const q = scaleOf(c), side = fs * 1.7;
+    const cv = bitmapCached(`emoji|${em}|${fs.toFixed(2)}|${q}|${onPen ? 0 : 1}`, Math.ceil(side * q), Math.ceil(side * q), (o) => {
+      o.scale(q, q);
+      o.translate(side / 2, side / 2);
+      if (!onPen) { o.shadowColor = 'rgba(20,20,60,.28)'; o.shadowBlur = fs * 0.12 * q; o.shadowOffsetY = fs * 0.05 * q; }
+      o.font = `${fs}px ${EMOJI_FONT}`;
+      o.textAlign = 'center';
+      o.textBaseline = 'middle';
+      o.fillStyle = '#222';
+      o.fillText(em, 0, fs * 0.06);
+    });
+    c.drawImage(cv, -side / 2, -side / 2, side, side);
     c.restore();
   }
 
@@ -1468,10 +1517,15 @@ export class Engine {
       }
     }
     c.translate(-this.cam.x + sx, this.cam.y + sy);
-    { const b = this.baseWorld; c.drawImage(this.pen, W / 2 + b.minX, H / 2 - b.maxY, b.maxX - b.minX, b.maxY - b.minY); }
+    if (this.penUsed) { const b = this.baseWorld; c.drawImage(this.pen, W / 2 + b.minX, H / 2 - b.maxY, b.maxX - b.minX, b.maxY - b.minY); }
     const seq = this.levelSeq;
+    // lo que queda fuera de la pantalla no se dibuja (en los mundos grandes es casi todo)
+    // (con zoom z, en pantalla x = z·(W/2 + x - cam.x) e y = z·(H/2 - y + cam.y))
+    const vx0 = this.cam.x - W / 2 - 60, vx1 = this.cam.x - W / 2 + W / z + 60;
+    const vy0 = this.cam.y + H / 2 - H / z - 60, vy1 = this.cam.y + H / 2 + 60;
+    const onScreen = (s) => { const b = s.bbox(); return b.r >= vx0 && b.l <= vx1 && b.t >= vy0 && b.b <= vy1; };
     for (const s of this.sprites) {
-      if (!s.visible) continue;
+      if (!s.visible || !onScreen(s)) continue;
       if (seq && s === seq.who && seq.door) continue; // se dibuja junto con la puerta
       if (seq && s === seq.door) this.drawDoorScene(c, seq);
       else this.drawSprite(c, s);

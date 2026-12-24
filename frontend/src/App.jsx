@@ -564,8 +564,10 @@ export default function App() {
   /** Revisa los desafíos y festeja lo que se ganó. */
   const checkStars = useCallback(() => {
     const { st, events, before } = checkProgress(projectRef.current, playRef.current, loadKeyRef.current);
+    // sin novedades no se cambia el estado: mientras se juega esto se revisa seguido y redibujar toda la
+    // pantalla (con la lista de objetos) cada vez hacía que el juego se trabara un instante
+    if (!events.length) { setStars((prev) => (JSON.stringify(prev) === JSON.stringify(st) ? prev : st)); return; }
     setStars(st);
-    if (!events.length) return;
     const parts = [];
     for (const e of events) {
       if (e.bonus) parts.push(`🏅 ¡Los 3 del día! +${e.bonus} ⭐ · racha 🔥 ${e.streak}`);

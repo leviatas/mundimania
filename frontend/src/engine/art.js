@@ -3,6 +3,11 @@
 // Todas las medidas están en "fs" (el tamaño del objeto): el centro es (0, 0) y y crece hacia abajo.
 
 const TAU = Math.PI * 2;
+/**
+ * Todas las animaciones de los dibujos se repiten cada PERIOD segundos (sus velocidades son múltiplos
+ * de 2π/PERIOD). Así se pueden guardar ya dibujadas como una tira de cuadros (ver drawArtCached).
+ */
+export const PERIOD = (4 * Math.PI) / 3;
 
 function rr(c, x, y, w, h, r) {
   c.beginPath();
@@ -150,7 +155,7 @@ function woodPlatform(c, f, W, H) {
 }
 
 function cloudPlatform(c, f, W, H, t) {
-  const bob = Math.sin(t * 2) * f * 0.03;
+  const bob = Math.sin(t * 1.5) * f * 0.03;
   c.translate(0, bob);
   const puffs = Math.max(3, Math.round(W / (f * 0.55)));
   const draw = (fill, grow) => {
@@ -251,7 +256,7 @@ function liquid(c, f, W, H, t, cols, glow) {
   c.restore();
   // burbujas
   for (let i = 0; i < Math.round(W / (f * 0.5)); i++) {
-    const ph = (t * (0.4 + hash(i) * 0.5) + hash(i * 9)) % 1;
+    const ph = (t * ((2 + Math.floor(hash(i) * 2)) / PERIOD) + hash(i * 9)) % 1;
     const bx = x + f * 0.15 + hash(i * 4.4) * (W - f * 0.3);
     const by = y + H - ph * H * 0.8;
     c.fillStyle = `rgba(255,255,255,${0.45 * (1 - ph)})`;
@@ -298,7 +303,7 @@ function trampoline(c, f, W, H, t) {
 
 // ---------- cosas para juntar ----------
 function coin(c, f, W, H, t) {
-  const r = W / 2, k = Math.cos(t * 3.2);
+  const r = W / 2, k = Math.cos(t * 3);
   c.save();
   c.scale(Math.max(0.12, Math.abs(k)), 1);
   c.beginPath(); c.arc(0, 0, r, 0, TAU);
@@ -321,7 +326,7 @@ function coin(c, f, W, H, t) {
 }
 
 function sparkle(c, f, x, y, t, size = 0.1) {
-  const s = (0.5 + 0.5 * Math.sin(t * 5)) * f * size;
+  const s = (0.5 + 0.5 * Math.sin(t * 6)) * f * size;
   if (s < 0.5) return;
   c.fillStyle = 'rgba(255,255,255,.95)';
   c.beginPath();
@@ -374,7 +379,7 @@ function flag(c, f, W, H, t) {
   const fw = W * 0.62, fh = H * 0.36, fx = px + f * 0.03, fy = y + f * 0.14, cols = 5, rows = 3;
   for (let i = 0; i < cols; i++) {
     for (let j = 0; j < rows; j++) {
-      const wave = (u) => Math.sin(t * 5 - (u / cols) * 4) * f * 0.06 * (u / cols);
+      const wave = (u) => Math.sin(t * 6 - (u / cols) * 4) * f * 0.06 * (u / cols);
       const x0 = fx + (fw * i) / cols, x1 = fx + (fw * (i + 1)) / cols;
       const y0 = fy + (fh * j) / rows, y1 = fy + (fh * (j + 1)) / rows;
       c.beginPath();
@@ -457,7 +462,7 @@ function bomb(c, f, W, H, t) {
   c.fillStyle = '#5c6275'; c.fill();
   c.strokeStyle = '#c9a26a'; c.lineWidth = f * 0.04; c.lineCap = 'round';
   c.beginPath(); c.moveTo(0, -r - f * 0.02); c.quadraticCurveTo(f * 0.15, -r - f * 0.2, f * 0.22, -r - f * 0.12); c.stroke();
-  const fl = 0.7 + 0.3 * Math.sin(t * 20);
+  const fl = 0.7 + 0.3 * Math.sin(t * 21);
   c.fillStyle = rad(c, f * 0.24, -r - f * 0.14, 0, f * 0.12 * fl, ['#ffffff', '#ffe066', '#ff7a1a', 'rgba(255,80,0,0)']);
   c.beginPath(); c.arc(f * 0.24, -r - f * 0.14, f * 0.13 * fl, 0, TAU); c.fill();
   c.fillStyle = 'rgba(255,255,255,.35)';
@@ -545,6 +550,64 @@ export function drawArt(c, costume, f, t = performance.now() / 1000, maxW = Infi
   c.lineJoin = 'round';
   a.draw(c, f, W, H, t);
   c.restore();
+  return true;
+}
+
+// ---------- dibujos guardados como imagen ----------
+// Dibujar una pieza (degradés, curvas, sombras) cuesta mucho más que pegar una imagen: con 100 pisos y
+// monedas el juego iba a la mitad de velocidad. Por eso cada pieza se dibuja una sola vez en un canvas
+// aparte y después se pega con drawImage. Las animadas guardan una tira de cuadros de un PERIOD.
+const ANIMATED = new Set(['nube', 'pared', 'lava', 'agua', 'trampolin', 'moneda', 'gema', 'rubi', 'corazon', 'bandera', 'cofre', 'portal', 'diana', 'bomba', 'arbol']);
+const CACHE_BUDGET = 96e6; // bytes de imágenes guardadas, en total
+const ENTRY_BUDGET = 8e6; // bytes de cuadros por pieza animada
+const cache = new Map(); // clave → { cv, bytes } (en orden de uso: la primera es la más vieja)
+let cacheBytes = 0;
+
+export function bitmapCached(key, w, h, paint) {
+  let e = cache.get(key);
+  if (e) { cache.delete(key); cache.set(key, e); return e.cv; }
+  const cv = document.createElement('canvas');
+  cv.width = Math.max(1, w); cv.height = Math.max(1, h);
+  paint(cv.getContext('2d'));
+  e = { cv, bytes: cv.width * cv.height * 4 };
+  cache.set(key, e);
+  cacheBytes += e.bytes;
+  for (const [k, old] of cache) {
+    if (cacheBytes <= CACHE_BUDGET) break;
+    cache.delete(k); cacheBytes -= old.bytes;
+  }
+  return cv;
+}
+
+/** Cuánto agranda el contexto (pantallas con más píxeles, zoom), redondeado para reusar las imágenes. */
+export function scaleOf(c) {
+  const m = c.getTransform();
+  return Math.max(0.5, Math.min(6, Math.round(Math.max(Math.hypot(m.a, m.b), Math.hypot(m.c, m.d)) * 4) / 4));
+}
+
+/** Como drawArt, pero pegando la pieza ya dibujada (mucho más rápido cuando hay muchas). */
+export function drawArtCached(c, costume, f, t, sw = 1, sh = 1) {
+  const a = artOf(costume);
+  if (!a) return false;
+  const st = stretchOf(costume);
+  if (!st.includes('w')) sw = 1;
+  if (!st.includes('h')) sh = 1;
+  const W = a.w * sw * f, H = a.h * sh * f;
+  // margen para la sombra del piso, los brillos y el resplandor (lava, portal)
+  const px = f * 0.6 + W * 0.03, py = f * 0.6 + W * 0.06;
+  const q = scaleOf(c);
+  const cw = Math.ceil((W + 2 * px) * q), ch = Math.ceil((H + 2 * py) * q);
+  if (cw * ch > 6e6) return drawArt(c, costume, f, t, Infinity, sw, sh); // gigante: se dibuja directo
+  const name = costume.slice(1);
+  const frames = ANIMATED.has(name) ? Math.max(12, Math.min(96, Math.floor(ENTRY_BUDGET / (cw * ch * 4)))) : 1;
+  const fi = frames > 1 ? Math.floor((((t % PERIOD) + PERIOD) % PERIOD) / PERIOD * frames) % frames : 0;
+  const key = `${costume}|${f.toFixed(2)}|${sw.toFixed(3)}|${sh.toFixed(3)}|${q}|${fi}/${frames}`;
+  const cv = bitmapCached(key, cw, ch, (o) => {
+    o.scale(q, q);
+    o.translate(px + W / 2, py + H / 2);
+    drawArt(o, costume, f, (fi * PERIOD) / frames, Infinity, sw, sh);
+  });
+  c.drawImage(cv, -W / 2 - px, -H / 2 - py, cw / q, ch / q);
   return true;
 }
 

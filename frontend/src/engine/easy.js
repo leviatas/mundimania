@@ -51,19 +51,19 @@ export function createEasy(E, STOP) {
   const inWall = (s) => {
     const a = s.bbox(), m = 3;
     const box = { l: a.l + m, r: a.r - m, b: a.b + m, t: a.t - m };
-    return E.sprites.some((o) => o !== s && o.wall && o.visible && !o.deleted && overlap(box, o.bbox()));
+    return E.withProp('wall').some((o) => o !== s && o.wall && o.visible && !o.deleted && overlap(box, o.bbox()));
   };
   /** Las cajas empujables que está pisando (de costado) el objeto. */
   const boxesHit = (s) => {
     const a = s.bbox(), m = 3;
     const box = { l: a.l + m, r: a.r - m, b: a.b + m, t: a.t - m };
-    return E.sprites.filter((o) => o !== s && o.pushable && o.visible && !o.deleted && overlap(box, o.bbox()));
+    return E.withProp('pushable').filter((o) => o !== s && o.pushable && o.visible && !o.deleted && overlap(box, o.bbox()));
   };
   /** ¿La caja puede ocupar ese lugar? (sin paredes, otras cajas ni salirse del mundo) */
   const blockers = (o) => {
     const a = o.bbox(), m = 3;
     const box = { l: a.l + m, r: a.r - m, b: a.b + m, t: a.t - m };
-    return E.sprites.filter((p) => p !== o && (p.wall || p.pushable) && p.visible && !p.deleted && overlap(box, p.bbox()));
+    return [...E.withProp('wall'), ...E.withProp('pushable')].filter((p) => p !== o && (p.wall || p.pushable) && p.visible && !p.deleted && overlap(box, p.bbox()));
   };
   /** Corre en un eje lo que lo frene: paredes y cajas (las empujables se empujan si hay lugar). */
   const move1 = (s, ax, d) => {

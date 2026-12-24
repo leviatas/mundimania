@@ -2,7 +2,21 @@
 // (lista de objetos del proyecto). React lo mantiene actualizado.
 export const registry = {
   sprites: [], // [{id, name}]
+  levels: 1, // cuántos niveles tiene el proyecto (para "la puerta lleva al nivel…")
 };
+
+/**
+ * A dónde lleva una puerta: al siguiente nivel, a un nivel elegido o a ganar el juego.
+ * Valores: 'next', 'win' o el número del nivel ('1', '2', …).
+ */
+export function doorDestOptions() {
+  const n = Math.max(1, registry.levels | 0);
+  return [
+    ['➡️ al siguiente nivel', 'next'],
+    ...Array.from({ length: n }, (_, i) => [`🏁 al nivel ${i + 1}`, String(i + 1)]),
+    ['🏆 a ¡ganaste! (termina el juego)', 'win'],
+  ];
+}
 
 export function spriteOptions(extra = [], { empty = ['(ninguno)', '_none_'], extraLast = false } = {}) {
   return function () {

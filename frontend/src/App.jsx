@@ -224,6 +224,7 @@ export default function App() {
 
   // registro de nombres para los desplegables de bloques
   registry.sprites = scene.sprites.map((s) => ({ id: s.id, name: s.name }));
+  registry.levels = levelCount(project);
 
   const replaceProject = useCallback((p, sid = null) => {
     editorRef.current?.flush();

@@ -259,6 +259,8 @@ const EXPAND = {
     }
     return [onHit(target, note, ...actionBlocks(f.ACTION, target))];
   },
+  ez_door: (f) => [onHit(String(f.TARGET), 'Tarjeta 🚪 "soy una puerta". La puerta se abre, entra el que la tocó y va al nivel que elegiste (o se gana).',
+    blk('gm_door', { TARGET: String(f.TARGET), DEST: String(f.DEST ?? 'next') }))],
   ez_tap: (f) => [onTap('Tarjeta 👆 "cuando me tocan".', ...actionBlocks(f.ACTION, null))],
 
   ez_goal: (f) => {

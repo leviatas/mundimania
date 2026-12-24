@@ -3,7 +3,7 @@
 // REGLA DE SEGURIDAD: los valores de campos (texto, desplegables) SIEMPRE se
 // insertan con JSON.stringify, nunca crudos: los proyectos de la galería son públicos.
 import { Order } from 'blockly/javascript';
-import { spriteOptions, KEY_OPTIONS, BACKGROUNDS, SOUNDS, NOTES, COLORS } from './registry.js';
+import { spriteOptions, doorDestOptions, KEY_OPTIONS, BACKGROUNDS, SOUNDS, NOTES, COLORS } from './registry.js';
 
 export const CATEGORIES = [
   { id: 'events', icon: '⚡', name: 'Eventos', short: 'Eventos', colour: '#FFBF00' },
@@ -365,9 +365,9 @@ export const BLOCKS = [
     gen: (b, g) => `E.banner(${str(b, g, 'TEXT')}, ${num(b, g, 'SECS')});\n` },
   { type: 'gm_intro', cat: 'game', kind: 'stmt', msg: 'explicar cómo se juega %1 y esperar "¡A jugar!"', args: [T('TEXT', '¡Ganá la pelea! 🥊')],
     gen: (b, g) => `E.intro(${str(b, g, 'TEXT')});\nawait s.frame();\n` },
-  { type: 'gm_door', cat: 'game', kind: 'stmt', msg: 'pasar al siguiente nivel: %1 entra por la puerta 🚪',
-    args: [D('TARGET', spriteOptions())],
-    gen: (b) => `E.ez.door(s, ${fld(b, 'TARGET')});\nawait s.frame();\n` },
+  { type: 'gm_door', cat: 'game', kind: 'stmt', msg: 'puerta 🚪: %1 entra y va %2',
+    args: [D('TARGET', spriteOptions()), D('DEST', doorDestOptions)],
+    gen: (b) => `E.ez.door(s, ${fld(b, 'TARGET')}, ${fld(b, 'DEST')});\nawait s.frame();\n` },
   { type: 'gm_shoot', cat: 'game', kind: 'stmt', msg: 'disparar %1 %2',
     args: [T('EMOJI', '💨'), D('DIR', [['hacia donde miro', 'face'], ['hacia arriba ⬆️', 'up']])],
     gen: (b, g) => `E.ez.shoot(s, ${str(b, g, 'EMOJI')}, ${fld(b, 'DIR')});\n` },
@@ -515,6 +515,9 @@ export const EASY_BLOCKS = [
   { type: 'ez_touch', cat: 'ez_touch', kind: 'card', msg: '💥 cuando choco con %1 → %2',
     args: [D('TARGET', spriteOptions([['💨 un disparo', '_shot_'], ['el borde', '_edge_']], { extraLast: true })), D('ACTION', ACTIONS)],
     gen: (b) => `E.on(${JSON.stringify('hit:' + b.getFieldValue('TARGET'))}, (s) => E.ez.touch(s, ${fld(b, 'TARGET')}, ${fld(b, 'ACTION')}));\n` },
+  { type: 'ez_door', cat: 'ez_touch', kind: 'card', msg: '🚪 soy una puerta: cuando entra %1 → va %2',
+    args: [D('TARGET', spriteOptions()), D('DEST', doorDestOptions)],
+    gen: (b) => `E.on(${JSON.stringify('hit:' + b.getFieldValue('TARGET'))}, (s) => E.ez.door(s, ${fld(b, 'TARGET')}, ${fld(b, 'DEST')}));\n` },
   { type: 'ez_tap', cat: 'ez_touch', kind: 'card', msg: '👆 cuando me tocan → %1',
     args: [D('ACTION', TAP_ACTIONS)],
     gen: (b) => `E.on("tap", (s) => E.ez.tap(s, ${fld(b, 'ACTION')}));\n` },

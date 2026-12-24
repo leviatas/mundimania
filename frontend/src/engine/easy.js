@@ -678,11 +678,15 @@ export function createEasy(E, STOP) {
       const k = num(n, 3, 0, 99);
       if (s.hpMax) s.hp = Math.min(s.hpMax, s.hp + k); else api().addLives(1);
     },
-    /** Pasar de nivel por una puerta: la puerta se abre y entra el que la tocó. */
-    door(s, target) {
+    /**
+     * Pasar por una puerta: la puerta se abre, entra el que la tocó y se va a dest:
+     * 'next' (el siguiente nivel), 'win' (se gana el juego) o el número de un nivel.
+     */
+    door(s, target, dest = 'next') {
+      if (!s.visible) return;
       const other = touchingOne(s, target);
       const [door, who] = other && s.physics && !other.physics ? [other, s] : [s, other];
-      api().nextLevel(door, who);
+      api().goThroughDoor(door, who, dest);
     },
     /**
      * "Que el otro haga…": corre los bloques de adentro sobre la copia de target que está tocando a s.

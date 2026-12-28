@@ -121,6 +121,47 @@ export function createEasy(E, STOP) {
     }
   }
 
+  // ---------- portales ----------
+  // El que acaba de llegar por un portal no se vuelve a mandar enseguida: si no, al aparecer arriba del
+  // otro portal lo mandaría de vuelta (y así para siempre). Tiene que salir y volver a entrar.
+  const justPorted = (o) => performance.now() - (o._portedAt || -1e9) < 400;
+  /** Lleva a o hasta el objeto dest (si dest tiene copias, a la más cercana que no sea él). */
+  function sendTo(o, dest) {
+    let best = null, bd = Infinity;
+    for (const d of E.byTemplate(String(dest))) {
+      if (d === o || !d.visible || d.deleted || d.isShot) continue;
+      const dd = Math.hypot(d.x - o.x, d.y - o.y);
+      if (dd < bd) { best = d; bd = dd; }
+    }
+    if (!best) return false;
+    o.setPos(best.x, best.y);
+    return true;
+  }
+  /** Teletransporta a o: a un objeto, a un lugar al azar ('_random_') o a x, y. */
+  function portTo(o, dest, x, y) {
+    if (dest === '_xy_') o.setPos(Number(x) || 0, Number(y) || 0);
+    else if (dest === '_random_') {
+      for (let i = 0; i < 40; i++) {
+        const p = randomInView(40);
+        o.setPos(p.x, p.y);
+        if (!inWall(o)) break;
+      }
+    } else if (!sendTo(o, dest)) return false;
+    o.vx = 0; o.vy = 0; o.onGround = false;
+    o._portedAt = performance.now();
+    return true;
+  }
+
+  /** Viaje por un portal, con campana y chispitas donde estaba y donde aparece. */
+  function travel(o, dest, x, y) {
+    if (justPorted(o)) return;
+    const from = { x: o.x, y: o.y };
+    if (!portTo(o, dest, x, y)) return;
+    playSound('campana');
+    E.explode(from, '✨', 10);
+    E.explode(o, '✨', 10);
+  }
+
   // ---------- acciones (al chocar / al tocarlo) ----------
   /** La copia de "target" que está chocando con s (para las acciones "👉 al otro"). */
   function otherTouching(s, target) {
@@ -682,6 +723,14 @@ export function createEasy(E, STOP) {
      * Pasar por una puerta: la puerta se abre, entra el que la tocó y se va a dest:
      * 'next' (el siguiente nivel), 'win' (se gana el juego) o el número de un nivel.
      */
+    /** Tarjeta 🌀: cuando entra target, lo manda a dest (un objeto, '_random_' o '_xy_' con x, y). */
+    portal(s, target, dest, x, y) {
+      if (!s.visible) return;
+      const o = touchingOne(s, target);
+      if (o) travel(o, String(dest), x, y);
+    },
+    /** Bloque "teletransportarme a…" (lo que arman las tarjetas 🌀 en modo Pro). */
+    teleportTo(s, dest, x, y) { travel(s, String(dest), x, y); },
     door(s, target, dest = 'next') {
       if (!s.visible) return;
       const other = touchingOne(s, target);

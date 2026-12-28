@@ -259,6 +259,10 @@ const EXPAND = {
     }
     return [onHit(target, note, ...actionBlocks(f.ACTION, target))];
   },
+  ez_portal: (f) => [onHit(String(f.TARGET), 'Tarjeta 🌀 "soy un portal". El que entra aparece en el objeto que elegiste (por ejemplo, el otro portal) o en un lugar al azar.',
+    tell(String(f.TARGET), blk('mo_teleport_to', { DEST: String(f.DEST ?? '_random_') })))],
+  ez_portal_xy: (f) => [onHit(String(f.TARGET), 'Tarjeta 🌀 "soy un portal". El que entra aparece en el lugar x, y que elegiste.',
+    tell(String(f.TARGET), blk('mo_teleport_xy', null, { X: n(numOf(f.X, 0)), Y: n(numOf(f.Y, 0)) })))],
   ez_door: (f) => [onHit(String(f.TARGET), 'Tarjeta 🚪 "soy una puerta". La puerta se abre, entra el que la tocó y va al nivel que elegiste (o se gana).',
     blk('gm_door', { TARGET: String(f.TARGET), DEST: String(f.DEST ?? 'next') }))],
   ez_tap: (f) => [onTap('Tarjeta 👆 "cuando me tocan".', ...actionBlocks(f.ACTION, null))],

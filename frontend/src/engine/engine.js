@@ -1199,6 +1199,7 @@ export class Engine {
         }
       }
       if (nx !== s.x && !s.pushable) nx = this.pushBoxes(s, nx, ny, hw, hh, solids);
+      nx = this.blockWalls(s, nx, ny, hw, hh, solids);
       // en el hielo casi no hay rozamiento: sigue de largo un rato
       if (s.onGround) s.vx *= s.onIce ? 0.95 : 1 - s.friction;
       if (Math.abs(s.vx) < 0.05) s.vx = 0;
@@ -1267,6 +1268,24 @@ export class Engine {
       const edge = dir > 0 ? p.bbox().l - side : p.bbox().r + side;
       nx = dir > 0 ? Math.min(nx, edge) : Math.max(nx, edge);
       if (Math.sign(s.vx) === dir) s.vx = 0;
+    }
+    return nx;
+  }
+
+  /**
+   * Las paredes no se atraviesan: además de pararse arriba o chocarlas con la cabeza, frenan de
+   * costado al que llega caminando o saltando (y si quedó metido, lo sacan por el lado más cercano).
+   */
+  blockWalls(s, nx, ny, hw, hh, solids) {
+    const side = hw * 0.7;
+    for (const p of solids) {
+      if (!p.wall || p === s) continue;
+      const pb = p.bbox();
+      // solo de costado: no cuenta si está parado arriba o la toca con la cabeza
+      if (ny - hh >= pb.t - 2 || ny + hh <= pb.b + 2) continue;
+      if (nx + side <= pb.l || nx - side >= pb.r) continue;
+      if (s.x < p.x) { nx = Math.min(nx, pb.l - side); if (s.vx > 0) s.vx = 0; }
+      else { nx = Math.max(nx, pb.r + side); if (s.vx < 0) s.vx = 0; }
     }
     return nx;
   }

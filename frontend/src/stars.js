@@ -105,7 +105,7 @@ function ensureDaily(st) {
   return true;
 }
 
-/** Estrellas que da un desafío ahora (sin contar la ayuda de "Mostrame cómo"). */
+/** Estrellas que da un desafío ahora (sin contar la ayuda de "Mostrame la solución"). */
 export const rewardOf = (st, c) => (st.daily?.ids.includes(c.id) && !st.daily.done[c.id] ? c.lvl * DAILY_X : st.earned[c.id] ? 0 : c.lvl);
 
 // ---------- revisar el proyecto ----------
@@ -154,7 +154,7 @@ export function checkProgress(project, play, session) {
   return { st, events, before };
 }
 
-/** "Mostrame cómo": ese desafío, cuando se logre, da 1 estrella en vez de todas. */
+/** "Mostrame la solución": ese desafío, cuando se logre, da 1 estrella en vez de todas. */
 export function markHelped(id) {
   const st = loadStars();
   st.helped[id] = true;

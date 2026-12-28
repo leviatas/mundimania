@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import Modal from './Modal.jsx';
+import SolutionView from './SolutionView.jsx';
 import { Avatar } from './Profile.jsx';
 import { CHALLENGES, GUIDE_RULES, byId, contextOf, guideOf } from '../challenges.js';
 import { DAILY_BONUS, liveStreak, rewardOf, titleOf } from '../stars.js';
@@ -16,12 +17,14 @@ function untilTomorrow() {
 
 /**
  * 🎯 Desafíos: los 3 del día (estrellas dobles) y la lista completa.
- * onSolve(challenge) agrega la solución al objeto que se está programando.
+ * onPeek(challenge) avisa que se miró la solución (después ese desafío da 1 ⭐): se muestra para copiarla a mano,
+ * no se agrega sola al proyecto. player: el id del jugador, para los bloques "al chocar con…" de las soluciones.
  */
-export default function Challenges({ project, play, who, st, onSolve, onCoach, onProfile, onClose }) {
+export default function Challenges({ project, play, player, who, st, onPeek, onCoach, onProfile, onClose }) {
   const [tab, setTab] = useState('hoy');
   const [open, setOpen] = useState(null);
   const [guide, setGuide] = useState(null);
+  const [peek, setPeek] = useState(null);
   const ctx = useMemo(() => contextOf(project, play), [project, play]);
   const now = (c) => { try { return !!c.check(ctx); } catch { return false; } };
   const daily = st.daily.ids.map((id) => byId[id]);
@@ -83,8 +86,16 @@ export default function Challenges({ project, play, who, st, onSolve, onCoach, o
             {!done && now(c) && <p className="ch-warn">👀 Tu proyecto ya lo tiene desde antes. Para ganar las estrellas, armalo de nuevo (o en otro juego).</p>}
             {c.solution && !done && (
               <div className="ch-sol">
-                <button className="btn-ghost" onClick={() => onSolve(c)}>🧩 Mostrame cómo (lo agrego a {who})</button>
-                <small>{c.solutionNote ? c.solutionNote + ' ' : ''}Con ayuda ganás 1 ⭐.</small>
+                <button className="btn-ghost" aria-expanded={peek === key}
+                  onClick={() => { if (peek !== key) onPeek(c); setPeek(peek === key ? null : key); }}>
+                  🧩 {peek === key ? 'Ocultar la solución' : 'Mostrame la solución'}
+                </button>
+                {peek === key ? (
+                  <>
+                    <SolutionView solution={c.solution({ player })} />
+                    <small>👀 Es solo para mirar: armala vos con los bloques. {c.solutionNote || (who ? `Podés armarla en ${who}.` : '')} Como miraste la solución, este desafío da 1 ⭐.</small>
+                  </>
+                ) : <small>Si mirás la solución, este desafío da 1 ⭐ (igual la tenés que armar vos).</small>}
               </div>
             )}
           </div>

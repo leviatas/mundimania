@@ -258,7 +258,7 @@ export const CHALLENGES = [
       ifElse(cmp(blk('gm_lives'), 'ge', 3), [addScore(3)], [addScore(1)]),
       sound('moneda'), vanish(),
     ])] }),
-    solutionNote: 'Ponelo en la moneda (borrá su otro programa de choque para que no sume dos veces).',
+    solutionNote: 'Armalo en la moneda (y borrá su otro programa de choque para que no sume dos veces).',
   },
   {
     id: 'contador',
@@ -311,7 +311,7 @@ export const CHALLENGES = [
       blocks: [hat('ev_hit', { TARGET: player }, null, [blk('math_change', { VAR: VAR('⏱️ tiempo') }, { DELTA: n(3) })])],
       variables: [{ name: '⏱️ tiempo', type: '' }],
     }),
-    solutionNote: 'Ponelo en la moneda. Necesitás también la tarjeta ⏱️ de cuenta regresiva.',
+    solutionNote: 'Armalo en la moneda. Necesitás también la tarjeta ⏱️ de cuenta regresiva.',
   },
   {
     id: 'ay',
@@ -548,7 +548,7 @@ export const CHALLENGES = [
         blk('variables_set', { VAR: VAR('récord') }, { VALUE: { block: blk('gm_score') } }))))],
       variables: [{ name: 'récord', type: '' }],
     }),
-    solutionNote: 'Te dejo una parte: falta cambiar el 0 de la comparación por la variable "récord". ¡Eso lo hacés vos!',
+    solutionNote: 'Ojo: acá falta una parte. Cuando lo armes, cambiá el 0 de la comparación por la variable "récord". ¡Eso lo hacés vos!',
   },
   {
     id: 'furioso', lvl: 3, icon: '😡', concept: 'si con energía',
@@ -626,7 +626,7 @@ export const CHALLENGES = [
     solution: ({ player }) => ({ blocks: [hat('ev_hit', { TARGET: player }, null, [
       ifElse(blk('se_key', { KEY: 's' }), [sayFor('¡Bloqueado! 🛡️', 1)], [blk('gm_lives_change', null, { V: n(-1) })]),
     ])] }),
-    solutionNote: 'Ponelo en el enemigo (y sacale su otro programa de choque, si resta vidas).',
+    solutionNote: 'Armalo en el enemigo (y sacale su otro programa de choque, si resta vidas).',
   },
   {
     id: 'invasion', lvl: 3, icon: '👾', concept: 'repetir y clones',

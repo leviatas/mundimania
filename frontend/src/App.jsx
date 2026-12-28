@@ -549,18 +549,13 @@ export default function App() {
     ];
     if (n < tips.length) notify(tips[n], 'info', 6000);
   }, [notify]);
-  const solveChallenge = (c) => {
+  /** Se miró la solución de un desafío: desde ahora ese desafío da 1 ⭐ (la solución no se agrega sola). */
+  const peekChallenge = (c) => { markHelped(c.id); setStars(loadStars()); };
+  const challengePlayer = useMemo(() => {
+    if (!challenges) return null;
     const p = levelView(latestProject(), levelRef.current);
-    const player = findPlayerId(p.sprites.filter((x) => x.id !== selected?.id)) || findPlayerId(p.sprites);
-    const sol = c.solution({ player });
-    markHelped(c.id);
-    setStars(loadStars());
-    setChallenges(false);
-    setView('code');
-    setTimeout(() => {
-      if (editorRef.current?.pasteAll(sol)) notify(`🧩 Agregué la solución a ${selected?.name}. Miralos bien y probá con ▶.`, 'info', 5000);
-    }, 120);
-  };
+    return findPlayerId(p.sprites.filter((x) => x.id !== selected?.id)) || findPlayerId(p.sprites);
+  }, [challenges]); // eslint-disable-line react-hooks/exhaustive-deps
   // ---------- ⭐ desafíos y estrellas ----------
   // cómo se jugó el proyecto abierto (para los desafíos de jugar: ganar, 20 puntos, 3 niveles…)
   const playRef = useRef({});
@@ -890,7 +885,7 @@ export default function App() {
       {coach && <CardCoach key={coach.id} c={coach} editorRef={editorRef} getProject={latestProject}
         prepare={() => prepareCoach(coach)} onClose={() => setCoach(null)} />}
       {daily && <DailyPopup st={stars} onGo={() => { setDaily(false); setChallenges(true); }} onClose={() => setDaily(false)} />}
-      {challenges && <Challenges project={project} play={{ ...playRef.current }} who={selected?.name} st={stars} onSolve={solveChallenge}
+      {challenges && <Challenges project={project} play={{ ...playRef.current }} player={challengePlayer} who={selected?.name} st={stars} onPeek={peekChallenge}
         onCoach={(c) => { setChallenges(false); setCoach(c); }}
         onProfile={() => { setChallenges(false); setProfile(true); }} onClose={() => setChallenges(false)} />}
       {profile && <Profile st={stars} author={project.author || getAuthor()} onLook={(patch) => setStars(setLook(patch))}

@@ -638,3 +638,88 @@ export const CHALLENGES = [
 ];
 
 export const byId = Object.fromEntries(CHALLENGES.map((c) => [c.id, c]));
+
+// ---------- guías ----------
+// Lo que el botón "📋 Guía exacta" muestra: los requisitos justos que mira check(), en palabras.
+// LOOP: los bloques que cuentan como "repetir".
+const LOOP = '"por siempre", "repetir … veces", "repetir hasta que…", "repetir mientras…" o "contar con…"';
+const NUM = 'El número tiene que estar escrito en el bloque (no vale meter otro bloque en el hueco).';
+const PLAY = 'Este se gana jugando: tocá ▶ y jugá tu juego (no alcanza con tener los bloques).';
+const GUIDES = {
+  doble: ['Un bloque "sumar … puntos ⭐" con 2 o más.', NUM, 'Puede estar en cualquier objeto (moneda, fruta, gema…).'],
+  hablar: ['Un bloque "hablar en voz alta 🗣️" en cualquier objeto.', 'Conviene ponerlo debajo de un bloque de arriba (como "al hacer clic en ▶") para que se escuche.'],
+  boton: ['Un programa que empiece con "al tocar este objeto 👆".', 'Debajo de ese bloque: "tocar sonido…", "tocar nota…" o "hablar en voz alta 🗣️".'],
+  fondo: ['Un bloque "cambiar fondo a…" en cualquier objeto.'],
+  gigante: ['Un "fijar tamaño a … %" con 200 o más,', 'o un "cambiar tamaño en …" con 50 o más.', NUM],
+  fantasma: ['Un "fijar efecto … a …" o "sumar al efecto … …"', 'con "fantasma" elegido en la lista (el número puede ser cualquiera).'],
+  arcoiris: ['Un "sumar al efecto … …" con "color" elegido en la lista,', `puesto ADENTRO de un ${LOOP}.`],
+  confeti: ['Un bloque "lanzar confeti 🎉" en cualquier objeto.'],
+  temblor: ['Un bloque "sacudir pantalla" en cualquier objeto.'],
+  rastro: ['Un bloque "dejar rastro … color …" con "sí" elegido.'],
+  vidas5: ['Un "empezar con … vidas ❤️" o "fijar vidas a …" con 5 o más.', NUM],
+  nota: ['Un bloque "tocar nota … durante … seg" en cualquier objeto.'],
+  cartel: ['Un bloque "mostrar cartel … durante … seg" en cualquier objeto.'],
+  molino: ['Un "girar ↻ … grados" o "girar ↺ … grados"', `puesto ADENTRO de un ${LOOP}.`],
+  supersalto: ['Un "saltar con fuerza … 🦘" con 22 o más,', 'o un "salir disparado para arriba con fuerza … 🚀" con 22 o más.', NUM],
+  tecla: ['Un "al presionar tecla …" o un "¿tecla … presionada?"', 'con una LETRA (a–z) o un NÚMERO (0–9) elegido. Las flechas y el espacio no valen.'],
+  disfraz: ['Un "cambiar disfraz a…" o "siguiente disfraz" en cualquier objeto.'],
+  explicar: ['Un bloque "explicar cómo se juega … y esperar ¡A jugar!" en cualquier objeto.'],
+  hielo: ['Un bloque "ser resbaloso como hielo 🧊" con "sí" elegido.'],
+  jefe: ['Un "aguantar … golpes 💪" con 10 o más,', 'o un "ser luchador con … de energía 🥊" con 20 o más.', NUM],
+  deslizar: ['Un bloque "deslizar en … seg a x: … y: …" en cualquier objeto.'],
+  escondite: ['Un bloque "esconder" Y un bloque "mostrar" (hacen falta los dos).'],
+  azarlugar: ['Un "aparecer en un lugar al azar" o un "teletransportarme a un lugar libre ✨".'],
+
+  premio: ['Un bloque "si … entonces … si no" (el que tiene dos bocas).', 'En su hueco de condición tiene que estar el bloque "vidas" (por ejemplo, adentro de una comparación "vidas ≥ 3").', 'Para que funcione como dice: "sumar 3 puntos" en el "si" y "sumar 1 punto" en el "si no".'],
+  contador: ['Un bloque "sumar a … 1" de 📦 Variables, con una variable creada por vos (por ejemplo "saltos").', 'No vale con la variable "⏱️ tiempo".'],
+  turbo: ['Un "¿tecla … presionada?" con la tecla "t" elegida.', 'Para que funcione: ponelo en un "si" con un caminar más rápido adentro.'],
+  lluvia: ['Un "repetir … veces" (el de número)', 'con un "crear clon de …" ADENTRO.'],
+  enojado: ['Un "si" o "si … si no" con el bloque "puntos" en su condición (por ejemplo "puntos ≥ 5"),', 'y ADENTRO de una de sus bocas un bloque de movimiento: caminar, acercarme a…, mover, pasear, sumar a x/y, deslizar, ir a… o empujar.'],
+  tiempo: ['Un bloque "sumar a ⏱️ tiempo …" con un número mayor que 0.', NUM, 'La variable "⏱️ tiempo" aparece cuando usás la tarjeta ⏱️ de cuenta regresiva.'],
+  ay: ['Un "si" o "si … si no" con el bloque "energía 💪" en su condición (por ejemplo "energía < 3"),', 'y ADENTRO un "decir …", "decir … durante … seg", "pensar …" o "hablar en voz alta 🗣️".'],
+  baile: ['Un "repetir … veces" o "contar con…"', 'con ADENTRO al menos un bloque de movimiento o de girar,', 'y también un "esperar … seg" adentro.'],
+  mensajes: ['Un "enviar mensaje …" en un objeto.', 'Un "al recibir mensaje …" con EL MISMO nombre de mensaje,', 'y con al menos un bloque debajo (lo que hace al recibirlo).'],
+  pregunta: ['Un "preguntar … (la respuesta es …) y esperar" o un "preguntar … y esperar".', 'Además, un "si" o "si … si no" con "¿respondió bien? ✅" o "respuesta" en su condición.'],
+  azar: ['Un "sumar … puntos ⭐" con un "número al azar entre … y …" metido en su hueco.'],
+  sensor: ['Un "si" o "si … si no" con "¿tocando …?" en su condición.'],
+  cronometro: ['Un bloque verde de comparar (como "… > …") con "⏱️ cronómetro" en uno de sus lados.'],
+  nivel2: ['Que el juego tenga 2 niveles o más ("➕ Nuevo nivel" abajo del escenario).', 'Y en algún objeto: "pasar al siguiente nivel ➡️", "ir al nivel …" o una "puerta 🚪".'],
+  dash: ['Un "si" con "¿tecla … presionada?" en la condición y adentro "empujar x: … y: …", "fijar velocidad x a …", "fijar velocidad x: … y: …" o "salir disparado…",', 'o un programa "al presionar tecla …" con "empujar…" o "fijar velocidad…" debajo.'],
+  borrarclon: ['Un programa que empiece con "al comenzar como clon 👯"', 'con un "borrar este clon" debajo (por ejemplo después de "esperar 3 seg").'],
+  curar: ['Un programa "al chocar con … 💥"', 'con debajo un "sumar … vidas ❤️" con un número mayor que 0, o un "recuperar … de energía (o una vida) 💚".'],
+  cuentaatras: ['Un "sumar a … …" (de 📦 Variables) con un número negativo (por ejemplo -1),', `puesto ADENTRO de un ${LOOP}.`, NUM],
+  mirar: ['Un "apuntar hacia …"', `puesto ADENTRO de un ${LOOP}.`],
+  y: ['Un bloque "… y …" puesto en el hueco de condición de un "si", "si … si no", "esperar hasta que…", "repetir hasta que…" o "repetir mientras…".'],
+  o: ['Un bloque "… o …" puesto en el hueco de condición de un "si", "si … si no", "esperar hasta que…", "repetir hasta que…" o "repetir mientras…".'],
+  no: ['Un bloque "no …" puesto en el hueco de condición de un "si", "si … si no", "esperar hasta que…", "repetir hasta que…" o "repetir mientras…".'],
+  esperarhasta: ['Un "esperar hasta que …" con algo puesto en su hueco (no puede quedar vacío).'],
+  hastaque: ['Un "repetir hasta que …" con algo en el hueco de la condición', 'y al menos un bloque adentro de su boca.'],
+  sellos: ['Un "sellar 🖨️"', 'ADENTRO de un "repetir … veces", "repetir hasta que…", "repetir mientras…" o "contar con…" (el "por siempre" no vale).'],
+  unir: ['Un bloque "unir … …"', 'con "puntos", "vidas", "nivel", "energía" o una variable tuya en uno de sus dos lados.'],
+  contarcon: ['Un "contar con … desde … hasta …" con al menos un bloque adentro.'],
+  piano: ['4 programas "al presionar tecla …", cada uno con una tecla DISTINTA,', 'y en cada uno un "tocar nota…" debajo.'],
+  tablas: ['Un "preguntar una cuenta de … y esperar" con "por (×)" elegido en la lista.'],
+
+  ganar: ['Que tu juego tenga una forma de ganar (un "¡ganaste! 🏆" o una meta).', PLAY, 'Se marca cuando aparece el cartel de que ganaste.'],
+  veinte: ['Llegar a 20 puntos o más en una partida.', PLAY],
+  tresniveles: ['Que el juego tenga 3 niveles o más.', 'Llegar jugando hasta el nivel 3.', PLAY],
+  multitud: ['Que haya 20 clones o más al mismo tiempo mientras jugás.', PLAY],
+  record: ['Un "si" o "si … si no" con un bloque verde de comparar en la condición,', 'y en esa condición tienen que estar el bloque "puntos" Y una variable tuya (por ejemplo "puntos > récord").', 'ADENTRO del "si": un "fijar … a …" con el bloque "puntos" en el hueco (por ejemplo "fijar récord a puntos").'],
+  furioso: ['Un "si" o "si … si no" con "energía 💪" en la condición (por ejemplo "energía < 3"),', 'y ADENTRO: un bloque de efecto, de tamaño, de disfraz o de movimiento.'],
+  sobrevivir: ['Una partida que dure 60 segundos o más sin perder.', PLAY],
+  quiz5: ['Un bloque de preguntar ("preguntar una cuenta de…", "preguntar … (la respuesta es …)" o "preguntar … y esperar").', 'Llegar a 5 puntos o más en una partida.', PLAY],
+  dosjugadores: ['Un objeto que use alguna flecha en "al presionar tecla…" o "¿tecla … presionada?".', 'OTRO objeto distinto que use al menos 2 de las teclas w, a, s, d.'],
+  velvar: ['Un bloque de movimiento (caminar, mover, sumar a x/y, ir a…, deslizar, empujar…)', 'con una variable (el bloque redondo de 📦 Variables) metida en uno de sus huecos.'],
+  relojpropio: [`Un ${LOOP} con ADENTRO un "sumar a … …" con un número negativo (en una variable tuya, no "⏱️ tiempo")`, 'y también un "esperar … seg" adentro del mismo repetir.', 'Además: un "si", "esperar hasta que…" o "repetir mientras…" con esa variable en la condición y un "fin del juego 💀", "¡ganaste! 🏆", "detener todo 🛑" o "pasar al siguiente nivel" adentro o debajo,', 'o un "repetir hasta que…" con la variable en su condición.'],
+  vidaextra: ['Un "esperar hasta que…", "si" o "si … si no" con el bloque "puntos" en la condición,', 'y adentro o debajo un "sumar … vidas ❤️" con un número mayor que 0.'],
+  pasos: ['Un "si ¿tecla … presionada?" con una FLECHA, y adentro un "sumar a … …" en una variable tuya,', 'o un "al presionar tecla …" con un "sumar a … …" debajo (en una variable tuya que no sea "saltos").'],
+  escudo: ['Un "si … si no" con "¿tecla … presionada?" en la condición,', 'y en una de sus bocas un "sumar … vidas ❤️" con un número negativo, o un "recibir un golpe 💥".'],
+  invasion: ['Un "repetir … veces" con una variable metida en el hueco del número (por ejemplo "repetir oleada veces"),', 'y un "crear clon de …" adentro.'],
+};
+/** Lo que vale para todos: dónde se mira y qué no cuenta. */
+export const GUIDE_RULES = [
+  'Vale en cualquier objeto y en cualquier nivel.',
+  'Los programas que vienen de una tarjeta y no tocaste NO cuentan: solo lo que agregaste o cambiaste vos.',
+  'Se marca solo cuando tu proyecto lo cumple. Si ya estaba desde antes, armalo de nuevo.',
+];
+for (const c of CHALLENGES) c.guide = GUIDES[c.id] || [];

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import Modal from './Modal.jsx';
 import { Avatar } from './Profile.jsx';
-import { CHALLENGES, byId, contextOf } from '../challenges.js';
+import { CHALLENGES, GUIDE_RULES, byId, contextOf } from '../challenges.js';
 import { DAILY_BONUS, liveStreak, rewardOf, titleOf } from '../stars.js';
 
 const LVL = { 1: '⭐', 2: '⭐⭐', 3: '⭐⭐⭐' };
@@ -21,6 +21,7 @@ function untilTomorrow() {
 export default function Challenges({ project, who, st, onSolve, onCoach, onProfile, onClose }) {
   const [tab, setTab] = useState('hoy');
   const [open, setOpen] = useState(null);
+  const [guide, setGuide] = useState(null);
   const ctx = useMemo(() => contextOf(project), [project]);
   const now = (c) => { try { return !!c.check(ctx); } catch { return false; } };
   const daily = st.daily.ids.map((id) => byId[id]);
@@ -51,6 +52,20 @@ export default function Challenges({ project, who, st, onSolve, onCoach, onProfi
           <div className="ch-body">
             <p><span className="ch-tag">{c.concept}</span></p>
             <p>💡 {c.hint}</p>
+            {c.guide?.length > 0 && (
+              <div className="ch-guide">
+                <button className="btn-ghost" onClick={() => setGuide(guide === key ? null : key)} aria-expanded={guide === key}>
+                  📋 {guide === key ? 'Ocultar la guía' : 'Guía exacta: ¿qué tiene que tener?'}
+                </button>
+                {guide === key && (
+                  <div className="ch-guide-box">
+                    <b>Para que se cumpla, tu proyecto tiene que tener:</b>
+                    <ul>{c.guide.map((g, i) => <li key={i}>{g}</li>)}</ul>
+                    <small>{GUIDE_RULES.join(' ')}</small>
+                  </div>
+                )}
+              </div>
+            )}
             {c.card && !done && (
               <button className="btn-primary ch-coach" onClick={() => onCoach(c)}>👆 Enseñame paso a paso: abrir la tarjeta, cambiarla y achicarla</button>
             )}

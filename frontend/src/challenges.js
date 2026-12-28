@@ -638,3 +638,148 @@ export const CHALLENGES = [
 ];
 
 export const byId = Object.fromEntries(CHALLENGES.map((c) => [c.id, c]));
+
+// ---------- guías ----------
+// Lo que el botón "📋 Guía exacta" muestra: los requisitos justos que mira check(), en palabras.
+// Cada punto R(texto, ok) se marca ✅ solo cuando ok(ctx) se cumple; ok = '*' es el check() entero
+// (el último paso). Los textos sueltos son aclaraciones, sin marca. El texto puede ser una función de ctx.
+const R = (text, ok) => ({ text, ok });
+const LOOP = '"por siempre", "repetir … veces", "repetir hasta que…", "repetir mientras…" o "contar con…"';
+const IN_LOOP = `Puesto ADENTRO de un ${LOOP}.`;
+const NUM = 'El número tiene que estar escrito en el bloque (no vale meter otro bloque en el hueco).';
+const PLAY = 'Este se gana jugando: tocá ▶ y jugá tu juego (no alcanza con tener los bloques).';
+const COND_SLOT = 'Puesto en el hueco de condición de un "si", "si … si no", "esperar hasta que…", "repetir hasta que…" o "repetir mientras…".';
+const best = (k, unit = '') => ({ play }) => (play?.[k] ? ` (tu mejor: ${play[k]}${unit})` : '');
+const mine = (x) => !!varName(x) && varName(x) !== '⏱️ tiempo';
+const keysOf = (bl) => new Set(bl.filter(is('se_key', 'ev_key')).map((b) => b.fields?.KEY));
+const ARROWS = ['left', 'right', 'up', 'down'];
+const hasAll = (...types) => ({ bl }) => has(bl, ...types);
+const GUIDES = {
+  doble: [R('Un bloque "sumar … puntos ⭐".', hasAll('gm_score_change')), R('Con 2 o más en el número.', '*'), NUM],
+  hablar: [R('Un bloque "hablar en voz alta 🗣️".', '*'), 'Conviene ponerlo debajo de un bloque de arriba (como "al hacer clic en ▶") para que se escuche.'],
+  boton: [R('Un programa que empiece con "al tocar este objeto 👆".', hasAll('ev_tap')), R('Debajo: "tocar sonido…", "tocar nota…" o "hablar en voz alta 🗣️".', '*')],
+  fondo: [R('Un bloque "cambiar fondo a…".', '*')],
+  gigante: [R('Un "fijar tamaño a … %" o un "cambiar tamaño en …".', hasAll('lo_size_set', 'lo_size_change')),
+    R('Con 200 o más en "fijar tamaño", o 50 o más en "cambiar tamaño".', '*'), NUM],
+  fantasma: [R('Un "fijar efecto … a …" o un "sumar al efecto … …".', hasAll('lo_effect', 'lo_effect_change')), R('Con "fantasma" elegido en la lista (el número puede ser cualquiera).', '*')],
+  arcoiris: [R('Un "sumar al efecto … …" con "color" elegido.', ({ bl }) => bl.some((b) => b.type === 'lo_effect_change' && b.fields?.FX === 'color')), R(IN_LOOP, '*')],
+  confeti: [R('Un bloque "lanzar confeti 🎉".', '*')],
+  temblor: [R('Un bloque "sacudir pantalla".', '*')],
+  rastro: [R('Un bloque "dejar rastro … color …".', hasAll('fx_trail')), R('Con "sí" elegido.', '*')],
+  vidas5: [R('Un "empezar con … vidas ❤️" o un "fijar vidas a …".', hasAll('gm_lives_start', 'gm_lives_set')), R('Con 5 o más en el número.', '*'), NUM],
+  nota: [R('Un bloque "tocar nota … durante … seg".', '*')],
+  cartel: [R('Un bloque "mostrar cartel … durante … seg".', '*')],
+  molino: [R('Un "girar ↻ … grados" o "girar ↺ … grados".', hasAll('mo_turn_right', 'mo_turn_left')), R(IN_LOOP, '*')],
+  supersalto: [R('Un "saltar con fuerza … 🦘" o "salir disparado para arriba con fuerza … 🚀".', hasAll('ph_jump', 'ph_launch')), R('Con 22 o más en el número.', '*'), NUM],
+  tecla: [R('Un "al presionar tecla …" o un "¿tecla … presionada?".', hasAll('ev_key', 'se_key')), R('Con una LETRA (a–z) o un NÚMERO (0–9) elegido.', '*'), 'Las flechas y el espacio no valen.'],
+  disfraz: [R('Un "cambiar disfraz a…" o "siguiente disfraz".', '*')],
+  explicar: [R('Un bloque "explicar cómo se juega … y esperar ¡A jugar!".', '*')],
+  hielo: [R('Un bloque "ser resbaloso como hielo 🧊".', hasAll('ph_slippery')), R('Con "sí" elegido.', '*')],
+  jefe: [R('Un "aguantar … golpes 💪" o un "ser luchador con … de energía 🥊".', hasAll('gm_health', 'gm_fighter')),
+    R('Con 10 o más en "aguantar", o 20 o más en "luchador".', '*'), NUM],
+  deslizar: [R('Un bloque "deslizar en … seg a x: … y: …".', '*')],
+  escondite: [R('Un bloque "esconder".', hasAll('lo_hide')), R('Un bloque "mostrar".', hasAll('lo_show'))],
+  azarlugar: [R('Un "aparecer en un lugar al azar" o un "teletransportarme a un lugar libre ✨".', '*')],
+
+  premio: [R('Un bloque "si … entonces … si no" (el que tiene dos bocas).', hasAll('ct_if_else')),
+    R('Con el bloque "vidas" en su condición (por ejemplo, "vidas ≥ 3").', '*'),
+    'Para que funcione como dice: "sumar 3 puntos" en el "si" y "sumar 1 punto" en el "si no".'],
+  contador: [R('Un bloque "sumar a … 1" de 📦 Variables.', hasAll('math_change')), R('En una variable creada por vos (por ejemplo "saltos"; no vale "⏱️ tiempo").', '*')],
+  turbo: [R('Un "¿tecla … presionada?".', hasAll('se_key')), R('Con la tecla "t" elegida.', '*'), 'Para que funcione: ponelo en un "si" con un caminar más rápido adentro.'],
+  lluvia: [R('Un "repetir … veces" (el de número).', hasAll('ct_repeat')), R('Con un "crear clon de …" ADENTRO.', '*')],
+  enojado: [R('Un "si" o "si … si no" con el bloque "puntos" en su condición (por ejemplo "puntos ≥ 5").', ({ bl }) => ifWith(bl, is('gm_score'))),
+    R('ADENTRO de una de sus bocas, un bloque de movimiento: caminar, acercarme a…, mover, pasear, sumar a x/y, deslizar, ir a… o empujar.', '*')],
+  tiempo: [R('Un bloque "sumar a ⏱️ tiempo …".', ({ bl }) => bl.some((b) => b.type === 'math_change' && varName(b) === '⏱️ tiempo')),
+    R('Con un número mayor que 0.', '*'), NUM, 'La variable "⏱️ tiempo" aparece cuando usás la tarjeta ⏱️ de cuenta regresiva.'],
+  ay: [R('Un "si" o "si … si no" con "energía 💪" en su condición (por ejemplo "energía < 3").', ({ bl }) => ifWith(bl, is('gm_hp'))),
+    R('ADENTRO: un "decir …", "decir … durante … seg", "pensar …" o "hablar en voz alta 🗣️".', '*')],
+  baile: [R('Un "repetir … veces" o "contar con…".', hasAll('ct_repeat', 'ct_for')),
+    R('Con un bloque de movimiento o de girar ADENTRO.', ({ bl }) => bl.some((b) => ['ct_repeat', 'ct_for'].includes(b.type) && inside(b, 'DO').some((x) => MOTION(x) || /^mo_turn/.test(x.type)))),
+    R('Y también un "esperar … seg" adentro del mismo repetir.', '*')],
+  mensajes: [R('Un "enviar mensaje …".', hasAll('ev_broadcast')),
+    R('Un "al recibir mensaje …" con EL MISMO nombre de mensaje.', ({ bl }) => {
+      const sent = new Set(bl.filter(is('ev_broadcast')).map((b) => b.fields?.MSG));
+      return bl.some((b) => b.type === 'ev_receive' && sent.has(b.fields?.MSG));
+    }),
+    R('Con al menos un bloque debajo del "al recibir" (lo que hace al recibirlo).', '*')],
+  pregunta: [R('Un "preguntar … (la respuesta es …) y esperar" o un "preguntar … y esperar".', hasAll('se_ask_custom', 'se_ask')),
+    R('Un "si" o "si … si no" con "¿respondió bien? ✅" o "respuesta" en su condición.', ({ bl }) => ifWith(bl, is('se_right', 'se_answer')))],
+  azar: [R('Un bloque "sumar … puntos ⭐".', hasAll('gm_score_change')), R('Con un "número al azar entre … y …" metido en su hueco.', '*')],
+  sensor: [R('Un "si" o "si … si no" con "¿tocando …?" en su condición.', '*')],
+  cronometro: [R('Un bloque verde de comparar (como "… > …").', hasAll('op_compare')), R('Con "⏱️ cronómetro" en uno de sus lados.', '*')],
+  nivel2: [R(({ levels }) => `Que el juego tenga 2 niveles o más ("➕ Nuevo nivel" abajo del escenario). Ahora tiene ${levels}.`, ({ levels }) => levels >= 2),
+    R('Un "pasar al siguiente nivel ➡️", un "ir al nivel …" o una "puerta 🚪".', hasAll('gm_level_next', 'gm_door', 'gm_level_set'))],
+  dash: [R('Un "si" con "¿tecla … presionada?" en la condición, o un programa "al presionar tecla …".', ({ bl }) => ifWith(bl, is('se_key')) || has(bl, 'ev_key')),
+    R('Adentro (o debajo): "empujar x: … y: …", "fijar velocidad x a …", "fijar velocidad x: … y: …" o "salir disparado…".', '*')],
+  borrarclon: [R('Un programa que empiece con "al comenzar como clon 👯".', hasAll('ev_clone_start')), R('Con un "borrar este clon" debajo (por ejemplo después de "esperar 3 seg").', '*')],
+  curar: [R('Un programa "al chocar con … 💥".', hasAll('ev_hit')),
+    R('Debajo: un "sumar … vidas ❤️" con un número mayor que 0, o un "recuperar … de energía (o una vida) 💚".', '*')],
+  cuentaatras: [R('Un "sumar a … …" (de 📦 Variables) con un número negativo (por ejemplo -1).', ({ bl }) => bl.some((b) => b.type === 'math_change' && numIn(b, 'DELTA') < 0)), R(IN_LOOP, '*'), NUM],
+  mirar: [R('Un "apuntar hacia …".', hasAll('mo_point_towards')), R(IN_LOOP, '*')],
+  y: [R('Un bloque "… y …".', hasAll('op_and')), R(COND_SLOT, '*')],
+  o: [R('Un bloque "… o …".', hasAll('op_or')), R(COND_SLOT, '*')],
+  no: [R('Un bloque "no …".', hasAll('op_not')), R(COND_SLOT, '*')],
+  esperarhasta: [R('Un "esperar hasta que …".', hasAll('ct_wait_until')), R('Con algo puesto en su hueco (no puede quedar vacío).', '*')],
+  hastaque: [R('Un "repetir hasta que …".', hasAll('ct_repeat_until')),
+    R('Con algo en el hueco de la condición.', ({ bl }) => bl.some((b) => b.type === 'ct_repeat_until' && inside(b, 'COND').length > 0)),
+    R('Y al menos un bloque adentro de su boca.', '*')],
+  sellos: [R('Un "sellar 🖨️".', hasAll('fx_stamp')), R('ADENTRO de un "repetir … veces", "repetir hasta que…", "repetir mientras…" o "contar con…" (el "por siempre" no vale).', '*')],
+  unir: [R('Un bloque "unir … …".', hasAll('op_join')), R('Con "puntos", "vidas", "nivel", "energía" o una variable tuya en uno de sus dos lados.', '*')],
+  contarcon: [R('Un "contar con … desde … hasta …".', hasAll('ct_for')), R('Con al menos un bloque adentro.', '*')],
+  piano: [R('Un programa "al presionar tecla …" con un "tocar nota…" debajo.', ({ bl }) => hatWith(bl, ['ev_key'], is('so_note'))),
+    R(({ bl }) => `4 de esos programas, cada uno con una tecla DISTINTA. Ahora hay ${new Set(bl.filter((h) => h.type === 'ev_key' && below(h).some(is('so_note'))).map((h) => h.fields?.KEY)).size}.`, '*')],
+  tablas: [R('Un "preguntar una cuenta de … y esperar".', hasAll('se_ask_topic')), R('Con "por (×)" elegido en la lista.', '*')],
+
+  ganar: ['Que tu juego tenga una forma de ganar (un "¡ganaste! 🏆" o una meta).', R('Ganar jugando: que aparezca el cartel de que ganaste.', '*'), PLAY],
+  veinte: [R((c) => `Llegar a 20 puntos o más en una partida${best('maxScore')(c)}.`, '*'), PLAY],
+  tresniveles: [R(({ levels }) => `Que el juego tenga 3 niveles o más. Ahora tiene ${levels}.`, ({ levels }) => levels >= 3),
+    R((c) => `Llegar jugando hasta el nivel 3${best('maxLevel')(c)}.`, ({ play }) => (play?.maxLevel || 0) >= 3), PLAY],
+  multitud: [R((c) => `Que haya 20 clones o más al mismo tiempo mientras jugás${best('maxClones')(c)}.`, '*'), PLAY],
+  record: [R('Un "si" o "si … si no" con un bloque verde de comparar en la condición.', ({ bl }) => bl.some((b) => IFS.includes(b.type) && inside(b, 'COND').some(is('op_compare')))),
+    R('En esa condición, el bloque "puntos" Y una variable tuya (por ejemplo "puntos > récord").', ({ bl }) => bl.some((b) => IFS.includes(b.type)
+      && inside(b, 'COND').some(is('op_compare')) && has(inside(b, 'COND'), 'gm_score') && has(inside(b, 'COND'), 'variables_get'))),
+    R('ADENTRO del "si": un "fijar … a …" con el bloque "puntos" en el hueco (por ejemplo "fijar récord a puntos").', '*')],
+  furioso: [R('Un "si" o "si … si no" con "energía 💪" en la condición (por ejemplo "energía < 3").', ({ bl }) => ifWith(bl, is('gm_hp'))),
+    R('ADENTRO: un bloque de efecto, de tamaño, de disfraz o de movimiento.', '*')],
+  sobrevivir: [R((c) => `Una partida que dure 60 segundos o más sin perder${best('longest', ' seg')(c)}.`, '*'), PLAY],
+  quiz5: [R('Un bloque de preguntar ("preguntar una cuenta de…", "preguntar … (la respuesta es …)" o "preguntar … y esperar").', hasAll('se_ask_topic', 'se_ask_custom', 'se_ask')),
+    R((c) => `Llegar a 5 puntos o más en una partida${best('maxScore')(c)}.`, ({ play }) => (play?.maxScore || 0) >= 5), PLAY],
+  dosjugadores: [R('Un objeto que use alguna flecha en "al presionar tecla…" o "¿tecla … presionada?".', ({ sprites }) => sprites.some((x) => ARROWS.some((k) => keysOf(x.bl).has(k)))),
+    R('OTRO objeto distinto que use al menos 2 de las teclas w, a, s, d.', '*')],
+  velvar: [R('Un bloque de movimiento (caminar, mover, sumar a x/y, ir a…, deslizar, empujar…).', ({ bl }) => bl.some(MOTION)),
+    R('Con una variable (el bloque redondo de 📦 Variables) metida en uno de sus huecos.', '*')],
+  relojpropio: [
+    R(`Un ${LOOP} con ADENTRO un "sumar a … …" con un número negativo, en una variable tuya (no "⏱️ tiempo").`,
+      ({ bl }) => bl.some((b) => LOOPS.includes(b.type) && inside(b, 'DO').some((x) => x.type === 'math_change' && numIn(x, 'DELTA') < 0 && varName(x) !== '⏱️ tiempo'))),
+    R('Y también un "esperar … seg" adentro del mismo repetir.',
+      ({ bl }) => bl.some((b) => LOOPS.includes(b.type) && inside(b, 'DO').some((x) => x.type === 'math_change' && numIn(x, 'DELTA') < 0 && varName(x) !== '⏱️ tiempo') && has(inside(b, 'DO'), 'ct_wait'))),
+    R('Un "si", "esperar hasta que…" o "repetir mientras…" con la variable en la condición y un "fin del juego 💀", "¡ganaste! 🏆", "detener todo 🛑" o "pasar al siguiente nivel" adentro o debajo (o un "repetir hasta que…" con la variable en su condición).',
+      ({ bl }) => bl.some((b) => CONDS.includes(b.type) && has(inside(b, 'COND'), 'variables_get')
+        && (b.type === 'ct_repeat_until' ? true : [...inside(b, 'DO'), ...below(b)].some(is('gm_lose', 'gm_win', 'ct_stop_all', 'gm_level_next')))))],
+  vidaextra: [R('Un "esperar hasta que…", "si" o "si … si no" con el bloque "puntos" en la condición.', ({ bl }) => bl.some((b) => (b.type === 'ct_wait_until' || IFS.includes(b.type)) && has(inside(b, 'COND'), 'gm_score'))),
+    R('Adentro o debajo: un "sumar … vidas ❤️" con un número mayor que 0.', '*')],
+  pasos: [R('Un "sumar a … …" en una variable tuya.', ({ bl }) => bl.some((b) => b.type === 'math_change' && mine(b))),
+    R('Adentro de un "si ¿tecla … presionada?" con una FLECHA, o debajo de un "al presionar tecla …" (con una variable que no sea "saltos").', '*')],
+  escudo: [R('Un "si … si no" con "¿tecla … presionada?" en la condición.', ({ bl }) => bl.some((b) => b.type === 'ct_if_else' && has(inside(b, 'COND'), 'se_key'))),
+    R('En una de sus bocas: un "sumar … vidas ❤️" con un número negativo, o un "recibir un golpe 💥".', '*')],
+  invasion: [R('Un "repetir … veces" con una variable metida en el hueco del número (por ejemplo "repetir oleada veces").',
+    ({ bl }) => bl.some((b) => b.type === 'ct_repeat' && has(inside(b, 'TIMES'), 'variables_get'))), R('Con un "crear clon de …" adentro.', '*')],
+};
+/** Lo que vale para todos: dónde se mira y qué no cuenta. */
+export const GUIDE_RULES = [
+  'Vale en cualquier objeto y en cualquier nivel.',
+  'Los programas que vienen de una tarjeta y no tocaste NO cuentan: solo lo que agregaste o cambiaste vos.',
+];
+
+/**
+ * Los puntos de la guía de un desafío, revisados contra el proyecto:
+ * [{ text, ok }] con ok = true / false (se cumple o no) o null (es una aclaración, sin marca).
+ */
+export function guideOf(c, ctx) {
+  const run = (f) => { try { return !!f(ctx); } catch { return false; } };
+  const txt = (t) => (typeof t === 'function' ? (() => { try { return t(ctx); } catch { return ''; } })() : t);
+  const all = run(c.check); // si el desafío entero se cumple, se cumplen todos los pasos
+  return (GUIDES[c.id] || []).map((g) => (typeof g === 'string' ? { text: g, ok: null }
+    : { text: txt(g.text), ok: all || run(g.ok === '*' ? c.check : g.ok) }));
+}
+for (const c of CHALLENGES) c.guide = GUIDES[c.id] || [];

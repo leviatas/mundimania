@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import Modal from './Modal.jsx';
 import { Avatar } from './Profile.jsx';
-import { CHALLENGES, byId, contextOf } from '../challenges.js';
+import { CHALLENGES, GUIDE_RULES, byId, contextOf, guideOf } from '../challenges.js';
 import { DAILY_BONUS, liveStreak, rewardOf, titleOf } from '../stars.js';
 
 const LVL = { 1: '⭐', 2: '⭐⭐', 3: '⭐⭐⭐' };
@@ -18,10 +18,11 @@ function untilTomorrow() {
  * 🎯 Desafíos: los 3 del día (estrellas dobles) y la lista completa.
  * onSolve(challenge) agrega la solución al objeto que se está programando.
  */
-export default function Challenges({ project, who, st, onSolve, onCoach, onProfile, onClose }) {
+export default function Challenges({ project, play, who, st, onSolve, onCoach, onProfile, onClose }) {
   const [tab, setTab] = useState('hoy');
   const [open, setOpen] = useState(null);
-  const ctx = useMemo(() => contextOf(project), [project]);
+  const [guide, setGuide] = useState(null);
+  const ctx = useMemo(() => contextOf(project, play), [project, play]);
   const now = (c) => { try { return !!c.check(ctx); } catch { return false; } };
   const daily = st.daily.ids.map((id) => byId[id]);
   const earnedCount = CHALLENGES.filter((c) => st.earned[c.id]).length;
@@ -51,6 +52,31 @@ export default function Challenges({ project, who, st, onSolve, onCoach, onProfi
           <div className="ch-body">
             <p><span className="ch-tag">{c.concept}</span></p>
             <p>💡 {c.hint}</p>
+            {c.guide?.length > 0 && (
+              <div className="ch-guide">
+                <button className="btn-ghost" onClick={() => setGuide(guide === key ? null : key)} aria-expanded={guide === key}>
+                  📋 {guide === key ? 'Ocultar la guía' : 'Guía exacta: ¿qué tiene que tener?'}
+                </button>
+                {guide === key && (() => {
+                  const steps = guideOf(c, ctx);
+                  const marks = steps.filter((g) => g.ok !== null);
+                  return (
+                    <div className="ch-guide-box">
+                      <b>Para que se cumpla, tu proyecto tiene que tener: <span className="ch-guide-count">{marks.filter((g) => g.ok).length} de {marks.length} ✅</span></b>
+                      <ul>
+                        {steps.map((g, i) => (
+                          <li key={i} className={g.ok === null ? 'is-note' : g.ok ? 'is-ok' : ''}>
+                            <span className="ch-guide-mark" aria-label={g.ok === null ? 'aclaración' : g.ok ? 'listo' : 'falta'}>{g.ok === null ? 'ℹ️' : g.ok ? '✅' : '⬜'}</span>
+                            <span>{g.text}</span>
+                          </li>
+                        ))}
+                      </ul>
+                      <small>Los ✅ se marcan solos a medida que tu proyecto lo va cumpliendo. {GUIDE_RULES.join(' ')}</small>
+                    </div>
+                  );
+                })()}
+              </div>
+            )}
             {c.card && !done && (
               <button className="btn-primary ch-coach" onClick={() => onCoach(c)}>👆 Enseñame paso a paso: abrir la tarjeta, cambiarla y achicarla</button>
             )}

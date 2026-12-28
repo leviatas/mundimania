@@ -848,3 +848,9 @@ button.card .card-title { padding-bottom: 10px; }
 .admin-form input { text-align: left; }
 .admin-form small { color: var(--muted); }
 .admin-form .gate-msg[role=status] { color: #2e7d32; }
+
+/* 📱 QR "solo para jugar" */
+.qr-box { display: flex; flex-direction: column; gap: 10px; align-items: stretch; }
+.qr-img { align-self: center; width: 264px; max-width: 100%; height: auto; image-rendering: pixelated; border-radius: 12px; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.12); }
+.qr-box .share-note { margin: 0; font-weight: 700; font-size: 13px; color: var(--muted); }
+.qr-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }

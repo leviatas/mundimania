@@ -4,6 +4,7 @@ import Stage from './components/Stage.jsx';
 import SpritePanel from './components/SpritePanel.jsx';
 import Gallery from './components/Gallery.jsx';
 import ShareDialog from './components/ShareDialog.jsx';
+import QrDialog from './components/QrDialog.jsx';
 import Tour, { tourDone, markDone as markHelpSeen } from './components/Tour.jsx';
 import Tutorial from './components/Tutorial.jsx';
 import Manual from './components/Manual.jsx';
@@ -50,8 +51,9 @@ function parseHash() {
     level: Number.isInteger(nivel) && nivel >= 1 ? nivel - 1 : 0 }; // ?nivel=3: el enlace para jugar empieza en el nivel 3
 }
 
-export default function App() {
-  const route = useMemo(parseHash, []);
+export default function App({ guest = null }) {
+  // guest: entró con el QR "solo para jugar" (sin código de invitación): solo puede jugar ese proyecto
+  const route = useMemo(() => (guest ? { mode: 'play', id: guest.id, key: null, level: 0 } : parseHash()), [guest]);
   const playMode = route?.mode === 'play';
   const saved = useMemo(() => (route ? null : loadLocal()), [route]);
 
@@ -484,6 +486,20 @@ export default function App() {
     return id;
   };
 
+  // para el QR "solo para jugar": se guarda como está ahora, sin cambiar si está publicado en la comunidad
+  const onSaveQr = async () => {
+    const p = latestProject();
+    stop();
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const thumbnail = engineRef.current?.snapshot(240);
+    setAuthor(p.author || '');
+    const id = await autosaveRemote(p, { serverId, thumbnail });
+    cloudRef.current = { json: JSON.stringify(p), at: Date.now() };
+    setServerId(id);
+    history.replaceState(null, '', `#/p/${id}`);
+    return id;
+  };
+
   const selected = scene.sprites.find((s) => s.id === selectedId) || scene.sprites[0];
 
   // ---------- niveles: cada uno con sus objetos, su fondo y su tamaño ----------
@@ -732,8 +748,10 @@ export default function App() {
                   ))}
                 </span>
               )}
-              <a className="btn-primary" href={`#/p/${route.id}`} onClick={() => setTimeout(() => location.reload(), 0)}>🧩 Ver los bloques</a>
-              <a className="btn-ghost" href="#/" onClick={() => setTimeout(() => location.reload(), 0)}>🏠 Crear el mío</a>
+              {!guest && <>
+                <a className="btn-primary" href={`#/p/${route.id}`} onClick={() => setTimeout(() => location.reload(), 0)}>🧩 Ver los bloques</a>
+                <a className="btn-ghost" href="#/" onClick={() => setTimeout(() => location.reload(), 0)}>🏠 Crear el mío</a>
+              </>}
             </>
           )}
         </div>}
@@ -772,6 +790,8 @@ export default function App() {
           </button>
           <button className={`btn-top btn-help ${helpPulse ? 'is-pulse' : ''}`} aria-label="Ayuda" title="Tutorial, recorrido y manual" onClick={() => { setHelpPulse(false); setHelp('menu'); }}>❓</button>
           <button className="btn-top" aria-label="Proyectos" onClick={() => setModal('gallery')}>📂<span> Proyectos</span></button>
+          <button className="btn-top" aria-label="QR para jugar" title="QR para que otros jueguen tu juego (sin el código de invitación y sin poder cambiarlo)"
+            onClick={() => setModal('qr')}>📱<span> QR</span></button>
           <button className="btn-top accent" aria-label="Guardar" onClick={() => setModal('share')}>💾<span> Guardar</span></button>
         </div>
       </header>
@@ -897,6 +917,7 @@ export default function App() {
           }}
         />
       )}
+      {modal === 'qr' && <QrDialog project={project} onSave={onSaveQr} onClose={() => setModal(null)} />}
       {modal === 'share' && (
         <ShareDialog project={project} serverId={serverId} onClose={() => setModal(null)} onSave={onSave}
           onChangeMeta={(m) => commit((p) => ({ ...p, ...m }))} />

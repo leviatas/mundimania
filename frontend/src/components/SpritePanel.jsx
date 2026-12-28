@@ -6,6 +6,13 @@ import { stageSize, STAGE_MAX } from '../engine/engine.js';
 import { hasBody } from '../engine/bodies.js';
 import { isImageBg } from '../engine/backgrounds.js';
 import { stretchOf, STRETCH_LIMITS } from '../engine/art.js';
+import { bodyProfile } from '../engine/bodies.js';
+
+/** Igual que en el motor: los emojis con cuerpo dibujado (🐱, 😀…) no se estiran. */
+const stretchOfSprite = (sel) => {
+  const c = sel.costumes[sel.costume], st = stretchOf(c);
+  return st && c[0] !== '#' && bodyProfile(c, sel.body || 'auto') ? '' : st;
+};
 
 /**
  * Achica una imagen del dispositivo al tamaño del escenario (recortada al medio, 4:3)
@@ -143,9 +150,9 @@ export default function SpritePanel({ project, level = 0, levels = 1, onLevel, o
             <NumField label="tamaño" value={sel.size} onChange={(size) => onUpdate(sel.id, { size: Math.max(5, size) })} step={10} />
             <NumField label="dirección" value={sel.dir} onChange={(dir) => onUpdate(sel.id, { dir })} step={15} />
           </div>
-          {stretchOf(sel.costumes[sel.costume]) && (() => {
+          {stretchOfSprite(sel) && (() => {
             // todo menos monedas y diamantes: cuánto está estirado (también con las manijas en el escenario)
-            const st = stretchOf(sel.costumes[sel.costume]);
+            const st = stretchOfSprite(sel);
             const pct = (v, [a, b]) => Math.min(b, Math.max(a, (v || 0) / 100));
             return (
               <div className="props-row">

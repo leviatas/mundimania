@@ -83,8 +83,12 @@ export const getAuthor = () => localStorage.getItem(LS_AUTHOR) || '';
 export const setAuthor = (a) => localStorage.setItem(LS_AUTHOR, a);
 
 // ---------- API ----------
+// Quien entra con el QR "solo para jugar" no tiene código de invitación: manda el pase de ese proyecto.
+let playPass = null;
+export const setPlayPass = (pass) => { playPass = pass; };
 async function api(path, opts = {}) {
-  const r = await fetch('/api' + path, { ...opts, headers: { 'Content-Type': 'application/json', ...inviteHeader(), ...(opts.headers || {}) } });
+  const auth = playPass ? { 'X-Play-Pass': playPass } : inviteHeader();
+  const r = await fetch('/api' + path, { ...opts, headers: { 'Content-Type': 'application/json', ...auth, ...(opts.headers || {}) } });
   const body = await r.json().catch(() => ({}));
   // el admin cambió el código de invitación: hay que pedirlo de nuevo
   if (r.status === 401 && body.error === 'invite') { forgetInvite(); window.dispatchEvent(new Event('mundimania:invite')); }
@@ -130,6 +134,16 @@ export const loadRemote = (id) => api(`/projects/${encodeURIComponent(id)}`);
 export const fetchGallery = (sort = 'new') => api(`/gallery?limit=48&sort=${sort}`);
 export const likeRemote = (id) => api(`/projects/${encodeURIComponent(id)}/like`, { method: 'POST' });
 export const countPlay = (id) => api(`/projects/${encodeURIComponent(id)}/play`, { method: 'POST' }).catch(() => {});
+/** El pase para el QR "solo para jugar" de un proyecto guardado en la nube. */
+export const fetchPlayPass = (id) => api(`/projects/${encodeURIComponent(id)}/pass`, { method: 'POST' }).then((r) => r.pass);
+/** El enlace que va en el QR: se juega sin código de invitación y no se puede cambiar nada. */
+export const guestPlayLink = (id, pass) => `${location.origin}${location.pathname}#/jugar/${id}?pase=${pass}`;
+/** Si la página se abrió con el enlace del QR: { id, pass } (o null). */
+export function guestRoute() {
+  const m = location.hash.match(/^#\/jugar\/([A-Za-z0-9_-]{4,20})\?(.*)$/);
+  const pass = m && new URLSearchParams(m[2]).get('pase');
+  return pass && /^[A-Za-z0-9_-]{22}$/.test(pass) ? { id: m[1], pass } : null;
+}
 export const isOwned = (id) => !!getOwned()[id];
 export const ownerKey = (id) => getOwned()[id] || null;
 /** Prueba la llave de un enlace con permiso y, si sirve, este dispositivo pasa a poder editar el proyecto. */

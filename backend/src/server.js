@@ -156,6 +156,21 @@ function inviteOf(req) {
   try { return decodeURIComponent(String(req.headers['x-invite'] || '')); } catch { return ''; }
 }
 
+// ---------- pase para jugar (el QR) ----------
+// Un enlace con pase deja cargar y jugar UN proyecto sin el código de invitación (y nada más: no se
+// puede guardar, ver la galería ni abrir otro proyecto). El pase es una firma del id con un secreto
+// del servidor: PLAY_SECRET en el .env o, si no está, uno al azar que se guarda en la base.
+const PLAY_SECRET = process.env.PLAY_SECRET || qs.get.get('play_secret')?.value || (() => {
+  const v = crypto.randomBytes(32).toString('hex');
+  qs.set.run('play_secret', v);
+  return v;
+})();
+const passOf = (id) => crypto.createHmac('sha256', PLAY_SECRET).update('pase:' + id).digest('base64url').slice(0, 22);
+function hasPass(req, id) {
+  const p = String(req.headers['x-play-pass'] || '');
+  return !!id && p.length === 22 && sameHash(p, passOf(id));
+}
+
 function validThumb(t) {
   if (t == null || t === '') return null;
   if (typeof t !== 'string' || t.length > 200_000) return null;
@@ -266,6 +281,20 @@ async function handle(req, res) {
     return send(res, 404, { error: 'not_found' });
   }
 
+  // con el pase del QR: solo cargar ese proyecto y contar que se jugó
+  if (resource === 'projects' && req.headers['x-play-pass'] && !isInvite(inviteOf(req))) {
+    const ip = clientIp(req);
+    if (tooManyFails(ip)) return send(res, 429, { error: 'too_many' });
+    if (!hasPass(req, id)) { failed(ip); return send(res, 401, { error: 'pass' }); }
+    if (!action && req.method === 'GET') {
+      const row = q.get.get(id);
+      if (!row) return send(res, 404, { error: 'not_found' });
+      return send(res, 200, { id: row.id, title: row.title, author: row.author, data: JSON.parse(row.data) });
+    }
+    if (action === 'play' && req.method === 'POST') { q.play.run(id); return send(res, 200, { ok: true }); }
+    return send(res, 403, { error: 'pass_only_play' });
+  }
+
   // todo lo demás, solo con el código de invitación
   if (!isInvite(inviteOf(req))) {
     const ip = clientIp(req);
@@ -336,6 +365,12 @@ async function handle(req, res) {
     const st = checkToken(id, req);
     if (st === 'not_found') return send(res, 404, { error: st });
     return send(res, 200, { ok: st === 'ok' });
+  }
+
+  // el pase para el QR "solo para jugar" (lo pide alguien que ya entró con el código)
+  if (id && action === 'pass' && req.method === 'POST') {
+    if (!q.token.get(id)) return send(res, 404, { error: 'not_found' });
+    return send(res, 200, { pass: passOf(id) });
   }
 
   if (id && action === 'like' && req.method === 'POST') {

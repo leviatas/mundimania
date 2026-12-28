@@ -516,17 +516,18 @@ export const ART = {
 const FLAT = new Set(['piso', 'suelo', 'piedra', 'hielo', 'madera', 'ladrillo', 'pared', 'caja', 'lava', 'agua', 'pinchos', 'trampolin', 'bandera', 'cofre', 'arbol']);
 
 /**
- * Piezas que se pueden estirar en el escenario: 'w' solo a lo largo, 'wh' a lo largo y a lo alto.
- * El objeto guarda cuánto está estirada en sw (largo) y sh (alto): 1 = como viene.
+ * Casi todo se puede estirar en el escenario, a lo largo y a lo alto ('wh'), salvo las monedas y los
+ * diamantes (las cosas para juntar, que tienen que verse siempre iguales).
+ * El objeto guarda cuánto está estirado en sw (largo) y sh (alto): 1 = como viene.
  */
-const STRETCH = {
-  piso: 'wh', suelo: 'wh', piedra: 'wh', hielo: 'wh', madera: 'w', nube: 'w',
-  ladrillo: 'wh', pared: 'wh', lava: 'wh', agua: 'wh', pinchos: 'w',
+const NO_STRETCH = new Set(['moneda', 'gema', 'rubi']);
+/** Emojis que no se estiran (monedas y diamantes); los demás se agrandan a lo largo y a lo alto. */
+const NO_STRETCH_EMOJI = new Set(['🪙', '💎', '💰']);
+export const stretchOf = (costume) => {
+  if (typeof costume !== 'string' || !costume) return '';
+  if (costume[0] === '#') { const k = costume.slice(1); return ART[k] && !NO_STRETCH.has(k) ? 'wh' : ''; }
+  return NO_STRETCH_EMOJI.has(costume.replace(/\uFE0F/g, '')) ? '' : 'wh';
 };
-/** Emojis que también se estiran (se agranda el dibujo, a lo largo y a lo alto). */
-const STRETCH_EMOJI = { '🚪': 'wh' };
-export const stretchOf = (costume) => (typeof costume !== 'string' ? ''
-  : costume[0] === '#' ? STRETCH[costume.slice(1)] || '' : STRETCH_EMOJI[costume] || '');
 export const STRETCH_LIMITS = { w: [0.3, 12], h: [0.4, 8] };
 
 /** Devuelve la pieza si el disfraz es un dibujo ("#piso"), o null si es un emoji. */

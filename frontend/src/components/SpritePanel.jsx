@@ -144,7 +144,7 @@ export default function SpritePanel({ project, level = 0, levels = 1, onLevel, o
             <NumField label="dirección" value={sel.dir} onChange={(dir) => onUpdate(sel.id, { dir })} step={15} />
           </div>
           {stretchOf(sel.costumes[sel.costume]) && (() => {
-            // pisos y paredes: cuánto están estirados (también con las manijas en el escenario)
+            // todo menos monedas y diamantes: cuánto está estirado (también con las manijas en el escenario)
             const st = stretchOf(sel.costumes[sel.costume]);
             const pct = (v, [a, b]) => Math.min(b, Math.max(a, (v || 0) / 100));
             return (

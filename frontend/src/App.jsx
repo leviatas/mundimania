@@ -69,15 +69,21 @@ export default function App() {
     return v >= 0.35 && v <= 1 ? v : 1;
   });
   const sideRef = useRef(null);
-  // computadora y tablet: los bloques y el panel de objetos pueden intercambiar de lugar (se guarda para cada modo).
-  // En Fácil vienen intercambiados: objetos y niveles a la izquierda, escenario a la derecha y los bloques abajo.
-  const [swapPref, setSwapPref] = useState(() => ({
-    facil: localStorage.getItem('mundimania:swapPanes:facil') !== '0',
-    pro: localStorage.getItem('mundimania:swapPanes') === '1',
-  }));
+  // computadora y tablet: los bloques y el panel de objetos pueden intercambiar de lugar.
+  // Hasta que se toca ⇄, cada modo trae lo suyo: en Fácil, objetos y niveles a la izquierda, escenario a la
+  // derecha y los bloques abajo; en Pro, los bloques a la izquierda. Al tocar ⇄ la elección queda para los dos modos.
+  const [swapPref, setSwapPref] = useState(() => {
+    const v = localStorage.getItem('mundimania:swapPanes:all');
+    if (v === '1' || v === '0') return v === '1';
+    // lo que se había elegido antes, cuando se guardaba para cada modo
+    if (localStorage.getItem('mundimania:swapPanes') === '1') return true;
+    if (localStorage.getItem('mundimania:swapPanes:facil') === '0') return false;
+    return null; // null: todavía no se eligió
+  });
   useEffect(() => {
-    localStorage.setItem('mundimania:swapPanes:facil', swapPref.facil ? '1' : '0');
-    if (swapPref.pro) localStorage.setItem('mundimania:swapPanes', '1'); else localStorage.removeItem('mundimania:swapPanes');
+    localStorage.removeItem('mundimania:swapPanes');
+    localStorage.removeItem('mundimania:swapPanes:facil');
+    if (swapPref !== null) localStorage.setItem('mundimania:swapPanes:all', swapPref ? '1' : '0');
   }, [swapPref]);
   // ancho del costado (escenario + objetos): se agranda corriendo la barrita hacia la izquierda
   const [sideW, setSideW] = useState(() => {
@@ -500,8 +506,8 @@ export default function App() {
 
   // ---------- modo Fácil (súper bloques) / Pro (todos los bloques) ----------
   const mode = projectMode(project);
-  const swapped = swapPref[mode];
-  const setSwapped = (f) => setSwapPref((p) => ({ ...p, [mode]: typeof f === 'function' ? f(p[mode]) : f }));
+  const swapped = swapPref ?? mode === 'facil';
+  const setSwapped = (f) => setSwapPref(typeof f === 'function' ? f(swapped) : f);
   const setMode = (m) => {
     if (m === mode) return;
     commit((p) => ({ ...p, mode: m }));

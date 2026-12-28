@@ -12,6 +12,7 @@ import KitPicker from './components/KitPicker.jsx';
 import CostumeIcon from './components/CostumeIcon.jsx';
 import Challenges from './components/Challenges.jsx';
 import BlockSearch, { BlockSearchModal } from './components/BlockSearch.jsx';
+import AdminDialog from './components/AdminDialog.jsx';
 import DailyPopup, { dailySeenToday, markDailySeen, dailyPending } from './components/DailyPopup.jsx';
 import CardCoach from './components/CardCoach.jsx';
 import { cardData } from './blocks/expand.js';
@@ -168,6 +169,7 @@ export default function App() {
   const [manual, setManual] = useState(null); // { focus?: tipo de bloque }
   const [kit, setKit] = useState(null); // modo Fácil: { genre, tab: 'start' | 'pieces' }
   const [challenges, setChallenges] = useState(false);
+  const [admin, setAdmin] = useState(false); // 🛠️ modo admin (se abre tocando la versión)
   const [searching, setSearching] = useState(false); // 🔎 ventana para buscar bloques (Ctrl + F)
   const [stars, setStars] = useState(loadStars);
   const [profile, setProfile] = useState(false);
@@ -746,7 +748,7 @@ export default function App() {
         <div className="brand" title="Mundimanía">
           <span className="brand-logo">🧩</span>
           <span className="brand-name">Mundi<b>manía</b></span>
-          <span className="brand-version" title={APP_VERSION_TITLE}>{APP_VERSION_LABEL}</span>
+          <button type="button" className="brand-version" title={APP_VERSION_TITLE} onClick={() => setAdmin(true)}>{APP_VERSION_LABEL}</button>
         </div>
         <div className="mode-switch" role="group" aria-label="Modo del editor">
           <button className={mode === 'facil' ? 'is-sel' : ''} aria-pressed={mode === 'facil'} onClick={() => setMode('facil')}
@@ -907,6 +909,7 @@ export default function App() {
       {challenges && <Challenges project={project} play={{ ...playRef.current }} player={challengePlayer} mode={mode} who={selected?.name} st={stars} onPeek={peekChallenge} onShowBlock={showBlock}
         onCoach={(c) => { setChallenges(false); setCoach(c); }}
         onProfile={() => { setChallenges(false); setProfile(true); }} onClose={() => setChallenges(false)} />}
+      {admin && <AdminDialog onClose={() => setAdmin(false)} />}
       {searching && <BlockSearchModal mode={mode} onShow={showBlock} onClose={() => setSearching(false)} />}
       {profile && <Profile st={stars} author={project.author || getAuthor()} onLook={(patch) => setStars(setLook(patch))}
         onUseAvatar={useAvatar} onChallenges={() => { setProfile(false); setChallenges(true); }} onClose={() => setProfile(false)} />}

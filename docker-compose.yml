@@ -8,6 +8,9 @@ services:
       GALLERY_ENABLED: ${GALLERY_ENABLED:-true}
       CREATE_LIMIT_PER_HOUR: ${CREATE_LIMIT_PER_HOUR:-60}
       BLOCKED_NAMES: ${BLOCKED_NAMES:-}
+      # códigos de invitación y de admin (vacíos = los de siempre; el de invitación también se cambia desde el modo admin)
+      INVITE_CODE: ${INVITE_CODE:-}
+      ADMIN_CODE: ${ADMIN_CODE:-}
     volumes:
       - mundimania-data:/data
 

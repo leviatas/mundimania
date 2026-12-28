@@ -1,5 +1,6 @@
 // Modelo del proyecto, guardado local y cliente de la API.
 import { ART_KEYS } from './engine/art.js';
+import { forgetInvite, inviteHeader } from './invite.js';
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
 
@@ -83,8 +84,10 @@ export const setAuthor = (a) => localStorage.setItem(LS_AUTHOR, a);
 
 // ---------- API ----------
 async function api(path, opts = {}) {
-  const r = await fetch('/api' + path, { ...opts, headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) } });
+  const r = await fetch('/api' + path, { ...opts, headers: { 'Content-Type': 'application/json', ...inviteHeader(), ...(opts.headers || {}) } });
   const body = await r.json().catch(() => ({}));
+  // el admin cambió el código de invitación: hay que pedirlo de nuevo
+  if (r.status === 401 && body.error === 'invite') { forgetInvite(); window.dispatchEvent(new Event('mundimania:invite')); }
   if (!r.ok) throw Object.assign(new Error(body.error || `HTTP ${r.status}`), { info: body });
   return body;
 }

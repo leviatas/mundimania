@@ -884,7 +884,7 @@ export default function App() {
       {coach && <CardCoach key={coach.id} c={coach} editorRef={editorRef} getProject={latestProject}
         prepare={() => prepareCoach(coach)} onClose={() => setCoach(null)} />}
       {daily && <DailyPopup st={stars} onGo={() => { setDaily(false); setChallenges(true); }} onClose={() => setDaily(false)} />}
-      {challenges && <Challenges project={project} who={selected?.name} st={stars} onSolve={solveChallenge}
+      {challenges && <Challenges project={project} play={{ ...playRef.current }} who={selected?.name} st={stars} onSolve={solveChallenge}
         onCoach={(c) => { setChallenges(false); setCoach(c); }}
         onProfile={() => { setChallenges(false); setProfile(true); }} onClose={() => setChallenges(false)} />}
       {profile && <Profile st={stars} author={project.author || getAuthor()} onLook={(patch) => setStars(setLook(patch))}

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import qrcode from 'qrcode-generator';
 import Modal from './Modal.jsx';
-import { fetchPlayPass, guestPlayLink } from '../project.js';
+import { fetchPlayPass, guestPlayLink, revokePlayPass } from '../project.js';
 
 /**
  * 📱 QR "solo para jugar": guarda el proyecto como está ahora y muestra un QR (y su enlace) con el que
@@ -11,11 +11,14 @@ export default function QrDialog({ project, onSave, onClose }) {
   const [link, setLink] = useState(null);
   const [error, setError] = useState(null);
   const [copied, setCopied] = useState(false);
+  const [pid, setPid] = useState(null);
+  const [revoked, setRevoked] = useState(false);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     let alive = true;
     onSave()
-      .then((id) => fetchPlayPass(id).then((pass) => alive && setLink(guestPlayLink(id, pass))))
+      .then((id) => fetchPlayPass(id).then((pass) => { if (alive) { setPid(id); setLink(guestPlayLink(id, pass)); } }))
       .catch((e) => alive && setError(e.message === 'too_many' ? 'Guardaste muchas veces seguidas, esperá un ratito.'
         : e.message === 'too_large' ? 'El proyecto quedó muy pesado (¿muchas imágenes de fondo?). Sacá alguna y probá de nuevo.'
         : 'No se pudo guardar. ¿Hay internet?'));
@@ -29,6 +32,15 @@ export default function QrDialog({ project, onSave, onClose }) {
     qr.make();
     return qr.createDataURL(8, 4);
   }, [link]);
+
+  // 🚫 anular: los QR que ya se repartieron dejan de andar y queda uno nuevo
+  const revoke = async () => {
+    if (!window.confirm('¿Anular los QR de este juego que ya repartiste?\nVan a dejar de andar y se arma uno nuevo, para darlo solo a quien vos quieras.')) return;
+    setBusy(true); setError(null);
+    try { setLink(guestPlayLink(pid, await revokePlayPass(pid))); setRevoked(true); setCopied(false); }
+    catch { setError('No se pudo anular el QR. ¿Hay internet?'); }
+    finally { setBusy(false); }
+  };
 
   const copy = async () => {
     try { await navigator.clipboard.writeText(link); setCopied(true); } catch { window.prompt('Copiá el enlace:', link); }
@@ -44,6 +56,7 @@ export default function QrDialog({ project, onSave, onClose }) {
           <p className="share-note">🎮 Con este QR se puede <b>jugar</b> “{project.title}” <b>sin el código de invitación</b>.
             Quien entra así no ve los bloques ni puede cambiar nada.</p>
           <p className="share-note">✏️ Si después cambiás el juego y lo guardás, el QR muestra la versión nueva.</p>
+          {revoked && <p className="qr-revoked" role="status">🚫 Listo: los QR anteriores ya no andan. Este es el nuevo.</p>}
           <div className="link-row">
             <span>🔗 Enlace</span>
             <input readOnly value={link} onFocus={(e) => e.target.select()} />
@@ -57,6 +70,9 @@ export default function QrDialog({ project, onSave, onClose }) {
               </button>
             )}
           </div>
+          <button className="btn-link qr-revoke" onClick={revoke} disabled={busy}>
+            {busy ? 'Anulando…' : '🚫 Anular los QR que ya repartí (y hacer uno nuevo)'}
+          </button>
         </div>
       )}
     </Modal>

@@ -165,7 +165,16 @@ const PLAY_SECRET = process.env.PLAY_SECRET || qs.get.get('play_secret')?.value 
   qs.set.run('play_secret', v);
   return v;
 })();
-const passOf = (id) => crypto.createHmac('sha256', PLAY_SECRET).update('pase:' + id).digest('base64url').slice(0, 22);
+// Cada proyecto tiene una "generación" de pase (pass_gen): anular el QR la sube, y los QR viejos dejan de andar.
+if (!db.prepare('PRAGMA table_info(projects)').all().some((c) => c.name === 'pass_gen')) {
+  db.exec('ALTER TABLE projects ADD COLUMN pass_gen INTEGER NOT NULL DEFAULT 0');
+}
+const qp = {
+  gen: db.prepare('SELECT pass_gen FROM projects WHERE id = ?'),
+  bump: db.prepare('UPDATE projects SET pass_gen = pass_gen + 1 WHERE id = ?'),
+};
+const passOf = (id, gen = qp.gen.get(id)?.pass_gen ?? 0) => crypto.createHmac('sha256', PLAY_SECRET)
+  .update(gen ? `pase:${id}:${gen}` : 'pase:' + id).digest('base64url').slice(0, 22); // gen 0: como los primeros QR
 function hasPass(req, id) {
   const p = String(req.headers['x-play-pass'] || '');
   return !!id && p.length === 22 && sameHash(p, passOf(id));
@@ -367,9 +376,12 @@ async function handle(req, res) {
     return send(res, 200, { ok: st === 'ok' });
   }
 
-  // el pase para el QR "solo para jugar" (lo pide alguien que ya entró con el código)
+  // el pase para el QR "solo para jugar": solo lo pide el dueño (con la llave de edición).
+  // POST /pass da el de ahora; POST /pass/revoke anula los QR repartidos y da uno nuevo.
   if (id && action === 'pass' && req.method === 'POST') {
-    if (!q.token.get(id)) return send(res, 404, { error: 'not_found' });
+    const st = checkToken(id, req);
+    if (st !== 'ok') return send(res, st === 'not_found' ? 404 : 403, { error: st });
+    if (parts[4] === 'revoke') qp.bump.run(id);
     return send(res, 200, { pass: passOf(id) });
   }
 

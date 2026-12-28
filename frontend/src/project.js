@@ -135,7 +135,11 @@ export const fetchGallery = (sort = 'new') => api(`/gallery?limit=48&sort=${sort
 export const likeRemote = (id) => api(`/projects/${encodeURIComponent(id)}/like`, { method: 'POST' });
 export const countPlay = (id) => api(`/projects/${encodeURIComponent(id)}/play`, { method: 'POST' }).catch(() => {});
 /** El pase para el QR "solo para jugar" de un proyecto guardado en la nube. */
-export const fetchPlayPass = (id) => api(`/projects/${encodeURIComponent(id)}/pass`, { method: 'POST' }).then((r) => r.pass);
+export const fetchPlayPass = (id) => api(`/projects/${encodeURIComponent(id)}/pass`,
+  { method: 'POST', headers: { 'X-Edit-Token': getOwned()[id] || '' } }).then((r) => r.pass);
+/** Anula los QR ya repartidos de ese proyecto (dejan de andar) y devuelve el pase nuevo. */
+export const revokePlayPass = (id) => api(`/projects/${encodeURIComponent(id)}/pass/revoke`,
+  { method: 'POST', headers: { 'X-Edit-Token': getOwned()[id] || '' } }).then((r) => r.pass);
 /** El enlace que va en el QR: se juega sin código de invitación y no se puede cambiar nada. */
 export const guestPlayLink = (id, pass) => `${location.origin}${location.pathname}#/jugar/${id}?pase=${pass}`;
 /** Si la página se abrió con el enlace del QR: { id, pass } (o null). */

@@ -161,6 +161,7 @@ export default function App({ guest = null }) {
     window.addEventListener('pointercancel', up);
   };
   const [loading, setLoading] = useState(!!route);
+  const [guestFail, setGuestFail] = useState(null);
   const [whoOpen, setWhoOpen] = useState(false);
   const [clip, setClip] = useState(readClip);
   const [tour, setTour] = useState(false);
@@ -280,9 +281,14 @@ export default function App({ guest = null }) {
         else if (claimed === false) notify('🔒 Esa llave no sirve. Podés hacer tu propia versión: al guardar se hace una copia tuya.', 'error', 8000);
         else if (!mine) notify(`🔒 Este proyecto es de ${r.author || 'otra persona'}. Podés probarlo y cambiarlo, pero al guardar se hace una copia tuya: el original no cambia.`, 'info', 8000);
       })
-      .catch(() => notify('No encontramos ese proyecto 😢', 'error'))
+      .catch((e) => {
+        // el invitado del QR no tiene otra cosa que ver: un cartel en vez del juego de ejemplo
+        if (guest) setGuestFail(e.message === 'pass' ? '🚫 Este QR ya no sirve: pedile uno nuevo a quien te lo dio.'
+          : '😢 No encontramos ese juego. Puede que lo hayan borrado.');
+        else notify('No encontramos ese proyecto 😢', 'error');
+      })
       .finally(() => setLoading(false));
-  }, [route, playMode, replaceProject, notify]);
+  }, [route, playMode, replaceProject, notify, guest]);
 
   // guardado automático en este dispositivo
   useEffect(() => {
@@ -729,6 +735,16 @@ export default function App({ guest = null }) {
   };
 
   // ---------- modo "solo jugar" ----------
+  if (guest && (loading || guestFail)) {
+    return (
+      <div className="gate">
+        <div className="gate-card">
+          <h1>🧩 Mundi<span>manía</span></h1>
+          {guestFail ? <p className="gate-msg" role="alert">{guestFail}</p> : <p className="gate-wait">🎮 Cargando el juego…</p>}
+        </div>
+      </div>
+    );
+  }
   if (playMode) {
     return (
       <div className={`app play-mode ${running ? 'is-running' : ''}`}>

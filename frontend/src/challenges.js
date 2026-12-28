@@ -653,7 +653,8 @@ const best = (k, unit = '') => ({ play }) => (play?.[k] ? ` (tu mejor: ${play[k]
 const mine = (x) => !!varName(x) && varName(x) !== '⏱️ tiempo';
 const keysOf = (bl) => new Set(bl.filter(is('se_key', 'ev_key')).map((b) => b.fields?.KEY));
 const ARROWS = ['left', 'right', 'up', 'down'];
-const hasAll = (...types) => ({ bl }) => has(bl, ...types);
+/** ok que pide alguno de esos bloques (y recuerda cuáles son, para mostrar dónde están). */
+const hasAll = (...types) => Object.assign(({ bl }) => has(bl, ...types), { types });
 const GUIDES = {
   doble: [R('Un bloque "sumar … puntos ⭐".', hasAll('gm_score_change')), R('Con 2 o más en el número.', '*'), NUM],
   hablar: [R('Un bloque "hablar en voz alta 🗣️".', '*'), 'Conviene ponerlo debajo de un bloque de arriba (como "al hacer clic en ▶") para que se escuche.'],
@@ -765,6 +766,34 @@ const GUIDES = {
   invasion: [R('Un "repetir … veces" con una variable metida en el hueco del número (por ejemplo "repetir oleada veces").',
     ({ bl }) => bl.some((b) => b.type === 'ct_repeat' && has(inside(b, 'TIMES'), 'variables_get'))), R('Con un "crear clon de …" adentro.', '*')],
 };
+// Qué bloques nombra cada paso con casilla de GUIDES, en orden, para mostrar dónde están en la paleta.
+// null = los del hasAll(…) de ese paso; [] = ninguno (o los mismos del paso anterior).
+const IF = ['ct_if', 'ct_if_else'];
+const WHERE = {
+  doble: [null, []], hablar: [['so_speak']], boton: [null, ['so_play', 'so_note', 'so_speak']], fondo: [['lo_bg']],
+  gigante: [null, []], fantasma: [null, []], arcoiris: [['lo_effect_change'], ['ct_forever', 'ct_repeat']],
+  confeti: [['fx_confetti']], temblor: [['fx_shake']], rastro: [null, []], vidas5: [null, []], nota: [['so_note']],
+  cartel: [['gm_message']], molino: [null, ['ct_forever', 'ct_repeat']], supersalto: [null, []], tecla: [null, []],
+  disfraz: [['lo_costume_set', 'lo_costume_next']], explicar: [['gm_intro']], hielo: [null, []], jefe: [null, []],
+  deslizar: [['mo_glide']], escondite: [null, null], azarlugar: [['mo_place', 'mo_teleport']],
+  premio: [null, ['gm_lives', 'op_compare']], contador: [null, []], turbo: [null, []], lluvia: [null, ['ct_clone']],
+  enojado: [[...IF, 'gm_score', 'op_compare'], ['mo_walk', 'mo_approach', 'mo_move']], tiempo: [['math_change'], []],
+  ay: [[...IF, 'gm_hp', 'op_compare'], ['lo_say', 'lo_say_secs', 'so_speak']], baile: [null, ['mo_change_y', 'mo_turn_right'], ['ct_wait']],
+  mensajes: [null, ['ev_receive'], []], pregunta: [null, [...IF, 'se_right', 'se_answer']], azar: [null, ['op_random']],
+  sensor: [[...IF, 'se_touching']], cronometro: [null, ['se_timer']], nivel2: [[], null],
+  dash: [['ct_if', 'se_key', 'ev_key'], ['ph_change_vel', 'ph_set_vx']], borrarclon: [null, ['ct_wait', 'ct_delete_clone']],
+  curar: [null, ['gm_lives_change', 'gm_heal']], cuentaatras: [['math_change'], ['ct_repeat', 'ct_forever']],
+  mirar: [null, ['ct_forever']], y: [null, ['ct_if', 'ct_wait_until', 'ct_repeat_until']], o: [null, ['ct_if', 'ct_wait_until', 'ct_repeat_until']],
+  no: [null, ['ct_if', 'ct_wait_until', 'ct_repeat_until']], esperarhasta: [null, []], hastaque: [null, [], []], sellos: [null, ['ct_repeat']],
+  unir: [null, ['gm_score', 'variables_get']], contarcon: [null, []], piano: [['ev_key', 'so_note'], []], tablas: [null, []],
+  ganar: [['gm_win']], veinte: [[]], tresniveles: [[], ['gm_level_next', 'gm_door']], multitud: [['ct_repeat', 'ct_clone']],
+  record: [['ct_if', 'op_compare'], ['gm_score', 'variables_get'], ['variables_set']],
+  furioso: [[...IF, 'gm_hp', 'op_compare'], ['lo_effect', 'lo_size_set']], sobrevivir: [[]], quiz5: [null, []],
+  dosjugadores: [['se_key', 'ev_key'], []], velvar: [['mo_walk', 'mo_move'], ['variables_get']],
+  relojpropio: [['ct_forever', 'math_change', 'variables_set'], ['ct_wait'], ['ct_if', 'variables_get', 'gm_lose']],
+  vidaextra: [['ct_wait_until', 'gm_score', 'op_compare'], ['gm_lives_change']], pasos: [['math_change'], ['ct_if', 'se_key', 'ev_key']],
+  escudo: [['ct_if_else', 'se_key'], ['gm_lives_change', 'gm_hit_me']], invasion: [['ct_repeat', 'variables_get'], ['ct_clone']],
+};
 /** Lo que vale para todos: dónde se mira y qué no cuenta. */
 export const GUIDE_RULES = [
   'Vale en cualquier objeto y en cualquier nivel.',
@@ -773,13 +802,18 @@ export const GUIDE_RULES = [
 
 /**
  * Los puntos de la guía de un desafío, revisados contra el proyecto:
- * [{ text, ok }] con ok = true / false (se cumple o no) o null (es una aclaración, sin marca).
+ * [{ text, ok, types }] con ok = true / false (se cumple o no) o null (es una aclaración, sin marca)
+ * y types = los bloques que nombra ese paso (para mostrar dónde están).
  */
 export function guideOf(c, ctx) {
   const run = (f) => { try { return !!f(ctx); } catch { return false; } };
   const txt = (t) => (typeof t === 'function' ? (() => { try { return t(ctx); } catch { return ''; } })() : t);
   const all = run(c.check); // si el desafío entero se cumple, se cumplen todos los pasos
-  return (GUIDES[c.id] || []).map((g) => (typeof g === 'string' ? { text: g, ok: null }
-    : { text: txt(g.text), ok: all || run(g.ok === '*' ? c.check : g.ok) }));
+  let i = 0;
+  return (GUIDES[c.id] || []).map((g) => {
+    if (typeof g === 'string') return { text: g, ok: null, types: [] };
+    const w = WHERE[c.id]?.[i++];
+    return { text: txt(g.text), ok: all || run(g.ok === '*' ? c.check : g.ok), types: w ?? g.ok?.types ?? [] };
+  });
 }
 for (const c of CHALLENGES) c.guide = GUIDES[c.id] || [];

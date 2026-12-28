@@ -338,6 +338,31 @@ export default function BlocklyEditor({ sprite, loadKey, variables, onChange, on
       },
       /** Agrega programas copiados debajo de los que ya hay. Devuelve cuántos programas pegó. */
       pasteAll: (clip) => pasteInto(wsRef.current, clip),
+      /**
+       * Abre en la paleta la categoría que empieza con ese ícono y resalta el bloque de ese tipo
+       * (para que lo encuentren y lo arrastren). Devuelve false si no está.
+       */
+      showBlock: (type, icon) => {
+        const ws = wsRef.current, tb = ws?.getToolbox();
+        if (!tb) return false;
+        const item = tb.getToolboxItems().find((i) => i.isSelectable?.() && String(i.getName?.() ?? '').startsWith(icon));
+        if (!item) return false;
+        tb.setSelectedItem(item);
+        const fl = tb.getFlyout?.(), fw = fl?.getWorkspace();
+        const b = fw?.getTopBlocks(false).find((x) => x.type === type)
+          || fw?.getAllBlocks(false).find((x) => x.type === type);
+        if (!b) return true;
+        const root = b.getRootBlock();
+        // bajar la lista hasta el bloque y hacerlo titilar un rato
+        const y = root.getRelativeToSurfaceXY().y * fw.scale;
+        const m = fw.getMetricsManager();
+        const view = m.getViewMetrics(), content = m.getContentMetrics();
+        fw.scroll(0, -Math.max(0, Math.min(y - 20, content.height - view.height)));
+        root.addSelect?.();
+        root.getSvgRoot()?.classList.add('block-flash');
+        setTimeout(() => { root.removeSelect?.(); root.getSvgRoot()?.classList.remove('block-flash'); }, 3000);
+        return true;
+      },
       /** El área de bloques de Blockly (para el tutorial). */
       workspace: () => wsRef.current,
       /** Agrega un bloque suelto (desde el manual) en la parte visible del área de trabajo. */

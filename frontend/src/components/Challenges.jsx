@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import Modal from './Modal.jsx';
 import SolutionView from './SolutionView.jsx';
+import { blockLabel, blockPlace } from '../blocks/setup.js';
 import { Avatar } from './Profile.jsx';
 import { CHALLENGES, GUIDE_RULES, byId, contextOf, guideOf } from '../challenges.js';
 import { DAILY_BONUS, liveStreak, rewardOf, titleOf } from '../stars.js';
@@ -20,7 +21,7 @@ function untilTomorrow() {
  * onPeek(challenge) avisa que se miró la solución (después ese desafío da 1 ⭐): se muestra para copiarla a mano,
  * no se agrega sola al proyecto. player: el id del jugador, para los bloques "al chocar con…" de las soluciones.
  */
-export default function Challenges({ project, play, player, who, st, onPeek, onCoach, onProfile, onClose }) {
+export default function Challenges({ project, play, player, mode, who, st, onPeek, onShowBlock, onCoach, onProfile, onClose }) {
   const [tab, setTab] = useState('hoy');
   const [open, setOpen] = useState(null);
   const [guide, setGuide] = useState(null);
@@ -70,7 +71,23 @@ export default function Challenges({ project, play, player, who, st, onPeek, onC
                         {steps.map((g, i) => (
                           <li key={i} className={g.ok === null ? 'is-note' : g.ok ? 'is-ok' : ''}>
                             <span className="ch-guide-mark" aria-label={g.ok === null ? 'aclaración' : g.ok ? 'listo' : 'falta'}>{g.ok === null ? 'ℹ️' : g.ok ? '✅' : '⬜'}</span>
-                            <span>{g.text}</span>
+                            <span>
+                              {g.text}
+                              {g.ok === false && g.types.length > 0 && (
+                                <span className="ch-where">
+                                  {g.types.map((t) => {
+                                    const pl = blockPlace(t, mode);
+                                    if (!pl) return null;
+                                    return (
+                                      <button key={t} className="ch-where-btn" onClick={() => onShowBlock(t, pl)}
+                                        title={pl.pro ? 'Este bloque está en modo Pro: te paso a Pro y te lo muestro' : 'Mostrame dónde está en la paleta'}>
+                                        📍 “{blockLabel(t)}” → {pl.pro ? '🧩 Pro: ' : ''}{pl.icon} {pl.name}{pl.group ? ` (${pl.group})` : ''}
+                                      </button>
+                                    );
+                                  })}
+                                </span>
+                              )}
+                            </span>
                           </li>
                         ))}
                       </ul>

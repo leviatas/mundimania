@@ -7,7 +7,7 @@ import { DOCS, CONCEPTS } from '../blocks/docs.js';
 import { canSpeak, say, hush } from '../speech.js';
 
 const VAR_COLOUR = '#FF8C1A';
-const VAR_BLOCKS = [
+export const VAR_BLOCKS = [
   { type: 'variables_set', cat: 'variables', kind: 'stmt', parts: ['fijar', { dd: 'mi variable' }, 'a', { num: 0 }] },
   { type: 'math_change', cat: 'variables', kind: 'stmt', parts: ['sumar a', { dd: 'mi variable' }, { num: 1 }] },
   { type: 'variables_get', cat: 'variables', kind: 'num', parts: ['mi variable'] },

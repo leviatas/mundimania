@@ -185,6 +185,52 @@ const toolboxBlock = (d) => {
   return { kind: 'block', type: d.type, inputs };
 };
 
+/** Los bloques de Pro que el modo Fácil trae en "🔁 Programar: si, repetir", en grupos. */
+export const FACIL_CODE = [
+  ['1️⃣ Cuándo empieza 👇', ['ev_flag', 'ev_start', 'ev_key', 'ev_tap', 'ev_hit']],
+  ['2️⃣ Decidir y repetir 👇', ['ct_if', 'ct_if_else', 'ct_repeat', 'ct_for', 'ct_while', 'ct_repeat_until', 'ct_forever', 'ct_wait', 'ct_wait_until']],
+  ['3️⃣ Preguntas para el “si” y el “mientras” 👇', ['se_key', 'se_touching', 'ph_on_ground', 'se_blocked', 'op_compare', 'op_and', 'op_or', 'op_not']],
+  ['4️⃣ Qué hacer 👇', ['mo_walk_xy', 'mo_move', 'mo_change_x', 'mo_change_y', 'mo_turn_right', 'lo_say_secs', 'ph_walk', 'ph_jump', 'so_play',
+    'lo_costume_next', 'gm_score_change', 'gm_lives_change', 'fx_explode', 'lo_vanish', 'ct_tell', 'gm_level_next', 'gm_win', 'gm_lose']],
+  ['5️⃣ Números: puntos, vidas y más 👇', ['gm_score', 'gm_lives', 'gm_hp', 'mo_x', 'mo_y', 'op_random', 'op_math']],
+];
+
+const VAR_LABELS = { variables_set: 'fijar … a …', variables_get: '(el bloque redondo de la variable)', math_change: 'sumar a … …' };
+const CAT_BY_ID = Object.fromEntries(CATEGORIES.map((c) => [c.id, c]));
+
+/** El texto de un bloque, con "…" en sus huecos (para nombrarlo en las ayudas). */
+export function blockLabel(type) {
+  if (VAR_LABELS[type]) return VAR_LABELS[type];
+  const d = BLOCKS.find((x) => x.type === type);
+  if (!d) return type;
+  // las bocas (input_statement) y los cortes de línea (input_dummy) no se nombran
+  const hole = (n) => (['input_statement', 'input_dummy'].includes(d.args?.[n - 1]?.type) ? '' : '…');
+  return d.msg.replace(/%(\d+)/g, (_, n) => hole(Number(n))).replace(/(…\s*)+/g, '… ').replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Dónde está un bloque en la paleta de ese modo: { icon, name, group?, pro }.
+ * icon sirve para encontrar la categoría; pro = true si en Fácil no está y hay que pasar a Pro.
+ */
+export function blockPlace(type, mode) {
+  if (VAR_LABELS[type]) return { icon: '📦', name: 'Variables', pro: false };
+  const ez = EASY_BLOCKS.find((x) => x.type === type);
+  if (ez) { // los súper bloques (tarjetas)
+    const ec = EASY_CATEGORIES.find((x) => x.id === ez.cat);
+    if (mode === 'facil') return ec ? { icon: ec.icon, name: `Todas las tarjetas → ${ec.name}`, pro: false } : null;
+    return { icon: '⭐', name: 'Súper bloques', pro: false };
+  }
+  const d = PRO_BLOCKS.find((x) => x.type === type);
+  const c = d && CAT_BY_ID[d.cat];
+  if (!c) return null;
+  if (mode === 'facil') {
+    const g = FACIL_CODE.find(([, types]) => types.includes(type));
+    if (g) return { icon: '🔁', name: 'Programar: si, repetir', group: g[0].replace(/\s*👇$/, ''), pro: false };
+    return { icon: c.icon, name: c.name, pro: true };
+  }
+  return { icon: c.icon, name: c.name, pro: false };
+}
+
 /**
  * compact = celular: ícono arriba y palabra corta abajo, en una columna angosta.
  * mode 'facil' = solo los súper bloques; 'pro' = todos los bloques (y los súper bloques al final).
@@ -210,12 +256,7 @@ export function buildToolbox(compact = false, mode = 'pro') {
       kind: 'category', name: label('🔁', 'Programar: si, repetir', 'Programar'), colour: '#FFAB19',
       contents: [
         { kind: 'button', text: '🎯 Desafíos: cosas que las tarjetas no hacen', callbackKey: 'challenges' },
-        ...group('1️⃣ Cuándo empieza 👇', ['ev_flag', 'ev_start', 'ev_key', 'ev_tap', 'ev_hit']),
-        ...group('2️⃣ Decidir y repetir 👇', ['ct_if', 'ct_if_else', 'ct_repeat', 'ct_for', 'ct_while', 'ct_repeat_until', 'ct_forever', 'ct_wait', 'ct_wait_until']),
-        ...group('3️⃣ Preguntas para el “si” y el “mientras” 👇', ['se_key', 'se_touching', 'ph_on_ground', 'se_blocked', 'op_compare', 'op_and', 'op_or', 'op_not']),
-        ...group('4️⃣ Qué hacer 👇', ['mo_walk_xy', 'mo_move', 'mo_change_x', 'mo_change_y', 'mo_turn_right', 'lo_say_secs', 'ph_walk', 'ph_jump', 'so_play',
-          'lo_costume_next', 'gm_score_change', 'gm_lives_change', 'fx_explode', 'lo_vanish', 'ct_tell', 'gm_level_next', 'gm_win', 'gm_lose']),
-        ...group('5️⃣ Números: puntos, vidas y más 👇', ['gm_score', 'gm_lives', 'gm_hp', 'mo_x', 'mo_y', 'op_random', 'op_math']),
+        ...FACIL_CODE.flatMap(([title, types]) => group(title, types)),
       ],
     };
     const vars = { kind: 'category', name: label('📦', 'Variables', 'Variables'), colour: '#FF8C1A', custom: 'VARIABLE' };

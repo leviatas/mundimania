@@ -222,7 +222,7 @@ export const GENRES = [
       { id: 'gato', costume: '🐱', name: 'Gato guardián', desc: 'Patrulla y te manda al inicio', size: 70, body: 'off',
         cards: [card('ez_move', { MODE: 'updown', V: 2 }), card('ez_touch', { TARGET: P, ACTION: 'reset_other' })] },
       { id: 'portal', costume: '#portal', name: 'Portal', desc: 'Te teletransporta', size: 70, rotation: 'none',
-        cards: [card('ez_touch', { TARGET: P, ACTION: 'teleport_other' })] },
+        cards: [card('ez_portal', { TARGET: P, DEST: '_random_' })] },
       { id: 'gema', costume: '#gema', name: 'Gema', desc: '+1 punto', size: 80, cards: [card('ez_touch', { TARGET: P, ACTION: 'coin' })] },
     ],
     starter: {

@@ -40,7 +40,8 @@ input { font: inherit; color: inherit; }
 .brand-name b { color: var(--accent); }
 .brand-version {
   align-self: center; font-size: 11px; font-weight: 800; letter-spacing: 0; padding: 2px 7px; border-radius: 8px;
-  background: rgba(0,0,0,.2); color: rgba(255,255,255,.9); font-variant-numeric: tabular-nums; cursor: default;
+  background: rgba(0,0,0,.2); color: rgba(255,255,255,.9); font-variant-numeric: tabular-nums; cursor: pointer;
+  border: 0; font-family: inherit; line-height: inherit;
 }
 .stretch-tip { align-self: end; padding-bottom: 10px; font-size: 12px; }
 .help-version { margin: 4px 0 0; text-align: center; font-size: 12px; font-weight: 700; color: #8a8aa8; }
@@ -691,6 +692,9 @@ button.card .card-title { padding-bottom: 10px; }
 .ch-guide-box li { margin: 4px 0; display: flex; gap: 6px; align-items: flex-start; }
 .ch-guide-box li.is-ok > span:last-child { color: #2e7d32; }
 .ch-guide-box li.is-note { color: var(--muted); font-size: 13px; }
+.ch-where { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.ch-where-btn { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid #c9cff0; background: #fff; color: #333; cursor: pointer; text-align: left; }
+.ch-where-btn:hover { border-color: var(--primary); color: var(--primary); }
 .ch-guide-mark { flex: none; width: 1.4em; text-align: center; }
 .ch-guide-count { font-weight: 800; color: var(--primary); white-space: nowrap; }
 .ch-guide-box small { color: var(--muted); display: block; }
@@ -796,3 +800,51 @@ button.card .card-title { padding-bottom: 10px; }
   .dp-hello { margin-bottom: 8px; }
   .dp-hello small { font-size: 13px; }
 }
+
+/* bloque buscado o señalado desde una ayuda: titila en la paleta */
+@keyframes block-flash { 0%, 100% { filter: none; } 50% { filter: drop-shadow(0 0 6px #ffd400) drop-shadow(0 0 2px #ff8a00); } }
+.block-flash { animation: block-flash 0.6s ease-in-out 5; }
+
+/* 🔎 buscador de bloques (al lado de "Programando a") */
+.block-search { position: relative; min-width: 64px; flex: 0 1 170px; }
+.block-search input { width: 100%; height: 40px; border: 2px solid var(--line); border-radius: 12px; padding: 0 10px; font: inherit; font-weight: 700; background: #fff; }
+.block-search input:focus { outline: none; border-color: var(--primary); }
+.block-search-pop { position: fixed; z-index: 1000; width: min(420px, 90vw); max-height: 60vh; overflow: auto;
+  background: #fff; border: 2px solid var(--line); border-radius: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.18); padding: 6px; }
+.block-search-item { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; width: 100%; padding: 6px 8px; border: 0; border-radius: 10px; background: none; cursor: pointer; text-align: left; }
+.block-search-item:hover, .block-search-item:focus-visible { background: #eef6ff; }
+.block-search-item small { color: var(--muted); font-size: 12px; }
+.block-search-none { margin: 6px 8px; color: var(--muted); font-size: 14px; }
+@media (max-width: 899px), (max-height: 520px) { .block-search input { height: 34px; } }
+.block-search-big { width: 100%; height: 46px; border: 2px solid var(--line); border-radius: 12px; padding: 0 12px; font: inherit; font-size: 17px; font-weight: 700; }
+.block-search-big:focus { outline: none; border-color: var(--primary); }
+.block-search-list { margin-top: 8px; display: flex; flex-direction: column; gap: 2px; }
+/* el buscador necesita lugar: en pantallas grandes el nombre del objeto no se achica; en las angostas se va "Programando a" */
+@media (min-width: 1200px) { .who-btn { flex-shrink: 0; } }
+@media (max-width: 1439px) { .who-label { display: none; } }
+@media (max-width: 1199px) { .who-label { display: none; } }
+/* en celular, el buscador es un botón 🔎 que abre la ventana de búsqueda */
+.block-search-btn { display: none; }
+@media (max-width: 899px), (max-height: 520px) {
+  .block-search { display: none; }
+  .block-search-btn { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 34px; border: 2px solid var(--line); border-radius: 12px; background: #fff; font-size: 18px; }
+}
+
+/* 🔑 entrada con código de invitación */
+.gate { min-height: 100dvh; display: grid; place-items: center; padding: 20px;
+  background: linear-gradient(135deg, #ff7a45, #ff5c8a 50%, #a45cff); }
+.gate-card { width: min(380px, 100%); background: #fff; border-radius: 22px; padding: 26px 22px; box-shadow: 0 20px 60px rgba(0,0,0,.25);
+  display: flex; flex-direction: column; gap: 12px; text-align: center; }
+.gate-card h1 { margin: 0; font-size: 32px; font-weight: 900; }
+.gate-card h1 span { color: #ff7a45; }
+.gate-card p { margin: 0; }
+.gate-card input, .admin-form input { height: 48px; border: 2px solid var(--line); border-radius: 12px; padding: 0 12px; font: inherit; font-size: 18px; font-weight: 700; text-align: center; width: 100%; }
+.gate-card input:focus, .admin-form input:focus { outline: none; border-color: var(--primary); }
+.gate-card .btn-primary { height: 50px; font-size: 18px; }
+.gate-msg { color: #c62828; font-weight: 700; font-size: 15px; }
+.gate-wait { font-size: 20px; font-weight: 800; color: var(--muted); }
+.admin-form { display: flex; flex-direction: column; gap: 10px; }
+.admin-form label { display: flex; flex-direction: column; gap: 4px; font-weight: 800; }
+.admin-form input { text-align: left; }
+.admin-form small { color: var(--muted); }
+.admin-form .gate-msg[role=status] { color: #2e7d32; }

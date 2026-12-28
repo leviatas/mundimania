@@ -11,6 +11,8 @@ import HelpMenu from './components/HelpMenu.jsx';
 import KitPicker from './components/KitPicker.jsx';
 import CostumeIcon from './components/CostumeIcon.jsx';
 import Challenges from './components/Challenges.jsx';
+import BlockSearch, { BlockSearchModal } from './components/BlockSearch.jsx';
+import AdminDialog from './components/AdminDialog.jsx';
 import DailyPopup, { dailySeenToday, markDailySeen, dailyPending } from './components/DailyPopup.jsx';
 import CardCoach from './components/CardCoach.jsx';
 import { cardData } from './blocks/expand.js';
@@ -167,6 +169,8 @@ export default function App() {
   const [manual, setManual] = useState(null); // { focus?: tipo de bloque }
   const [kit, setKit] = useState(null); // modo Fácil: { genre, tab: 'start' | 'pieces' }
   const [challenges, setChallenges] = useState(false);
+  const [admin, setAdmin] = useState(false); // 🛠️ modo admin (se abre tocando la versión)
+  const [searching, setSearching] = useState(false); // 🔎 ventana para buscar bloques (Ctrl + F)
   const [stars, setStars] = useState(loadStars);
   const [profile, setProfile] = useState(false);
   // 📅 la primera vez que se entra en el día se muestran los desafíos de hoy (después de la bienvenida, si la hay)
@@ -336,6 +340,12 @@ export default function App() {
       return t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName);
     };
     const down = (e) => {
+      // Ctrl + F (o ⌘ + F): buscar bloques en vez de buscar en la página
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'f' && !playMode) {
+        e.preventDefault();
+        setSearching(true);
+        return;
+      }
       if (isTyping(e)) return;
       const k = keyName(e);
       if (!k || !engineRef.current) return;
@@ -549,6 +559,15 @@ export default function App() {
     ];
     if (n < tips.length) notify(tips[n], 'info', 6000);
   }, [notify]);
+  /** Lleva a la paleta y señala un bloque (desde las ayudas de los desafíos o el buscador). En Fácil, si no está, pasa a Pro. */
+  const showBlock = (type, place) => {
+    setChallenges(false);
+    setView('code');
+    if (place.pro) setMode('pro');
+    setTimeout(() => {
+      if (!editorRef.current?.showBlock(type, place.icon)) notify('No encontré ese bloque en la paleta 🤔');
+    }, place.pro ? 450 : 150);
+  };
   /** Se miró la solución de un desafío: desde ahora ese desafío da 1 ⭐ (la solución no se agrega sola). */
   const peekChallenge = (c) => { markHelped(c.id); setStars(loadStars()); };
   const challengePlayer = useMemo(() => {
@@ -729,7 +748,7 @@ export default function App() {
         <div className="brand" title="Mundimanía">
           <span className="brand-logo">🧩</span>
           <span className="brand-name">Mundi<b>manía</b></span>
-          <span className="brand-version" title={APP_VERSION_TITLE}>{APP_VERSION_LABEL}</span>
+          <button type="button" className="brand-version" title={APP_VERSION_TITLE} onClick={() => setAdmin(true)}>{APP_VERSION_LABEL}</button>
         </div>
         <div className="mode-switch" role="group" aria-label="Modo del editor">
           <button className={mode === 'facil' ? 'is-sel' : ''} aria-pressed={mode === 'facil'} onClick={() => setMode('facil')}
@@ -768,6 +787,8 @@ export default function App() {
               <span className="who-name">{selected?.name}</span>
               <span className="who-caret">▼</span>
             </button>
+            <BlockSearch mode={mode} onShow={showBlock} />
+            <button className="block-search-btn" onClick={() => setSearching(true)} aria-label="Buscar bloques" title="Buscar bloques">🔎</button>
             <span style={{ flex: 1 }} />
             <div className="pane-tools swap-tools">
               <button onClick={() => setSwapped((v) => !v)} aria-pressed={swapped} aria-label="Intercambiar bloques y objetos"
@@ -885,9 +906,11 @@ export default function App() {
       {coach && <CardCoach key={coach.id} c={coach} editorRef={editorRef} getProject={latestProject}
         prepare={() => prepareCoach(coach)} onClose={() => setCoach(null)} />}
       {daily && <DailyPopup st={stars} onGo={() => { setDaily(false); setChallenges(true); }} onClose={() => setDaily(false)} />}
-      {challenges && <Challenges project={project} play={{ ...playRef.current }} player={challengePlayer} who={selected?.name} st={stars} onPeek={peekChallenge}
+      {challenges && <Challenges project={project} play={{ ...playRef.current }} player={challengePlayer} mode={mode} who={selected?.name} st={stars} onPeek={peekChallenge} onShowBlock={showBlock}
         onCoach={(c) => { setChallenges(false); setCoach(c); }}
         onProfile={() => { setChallenges(false); setProfile(true); }} onClose={() => setChallenges(false)} />}
+      {admin && <AdminDialog onClose={() => setAdmin(false)} />}
+      {searching && <BlockSearchModal mode={mode} onShow={showBlock} onClose={() => setSearching(false)} />}
       {profile && <Profile st={stars} author={project.author || getAuthor()} onLook={(patch) => setStars(setLook(patch))}
         onUseAvatar={useAvatar} onChallenges={() => { setProfile(false); setChallenges(true); }} onClose={() => setProfile(false)} />}
       {kit && <KitPicker genre={kit.genre} tab={kit.tab} onStart={startGenre} onAdd={addPiece} onClose={() => setKit(null)} />}

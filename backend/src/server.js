@@ -30,6 +30,7 @@ db.exec(`
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
   CREATE INDEX IF NOT EXISTS idx_projects_gallery ON projects(shared, updated_at);
+  CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `);
 
 const q = {
@@ -108,6 +109,51 @@ function blockedField(body) {
     }
   }
   return null;
+}
+
+// ---------- código de invitación ----------
+// La página solo se usa con el código de invitación. El admin (con su código) lo puede ver y cambiar:
+// el nuevo queda en la tabla settings. Como el repositorio es público, los códigos por defecto no
+// están escritos acá: solo su huella (scrypt), igual que los nombres bloqueados. Se pueden cambiar
+// con INVITE_CODE y ADMIN_CODE en el .env. Se comparan sin mayúsculas, tildes ni espacios.
+const normCode = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, '');
+const codeHash = (s) => crypto.scryptSync(normCode(s), 'mundimania-codigo:', 32).toString('hex');
+const DEFAULT_INVITE_HASH = process.env.INVITE_CODE ? codeHash(process.env.INVITE_CODE)
+  : 'b68defbd084fc5e7c4a2fdd2b27c63839dbd1b5be38f8cc21ae1c6dc6b72cdba';
+const ADMIN_HASH = process.env.ADMIN_CODE ? codeHash(process.env.ADMIN_CODE)
+  : 'f25dae59379e61e861d247fc658e36262dc6caf9cbd0536e5154b012da254aca';
+const qs = {
+  get: db.prepare('SELECT value FROM settings WHERE key = ?'),
+  set: db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'),
+};
+/** El código que puso el admin (o null: el de siempre). */
+const savedInvite = () => qs.get.get('invite')?.value ?? null;
+const sameHash = (a, b) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+// scrypt es lento a propósito: los códigos que ya se revisaron se recuerdan (se borra al cambiar el código)
+let okCodes = new Map();
+function isInvite(code) {
+  const n = normCode(code);
+  if (!n || n.length > 60) return false;
+  if (okCodes.has(n)) return okCodes.get(n);
+  const saved = savedInvite();
+  const ok = saved !== null ? sameHash(n, normCode(saved)) : sameHash(codeHash(n), DEFAULT_INVITE_HASH);
+  if (okCodes.size > 500) okCodes = new Map();
+  okCodes.set(n, ok);
+  return ok;
+}
+const isAdmin = (code) => !!normCode(code) && normCode(code).length <= 60 && sameHash(codeHash(code), ADMIN_HASH);
+// para que no se pueda probar código tras código: 20 intentos fallidos cada 15 minutos por IP
+const fails = new Map();
+const tooManyFails = (ip) => { const f = fails.get(ip); return !!f && Date.now() - f.start < 900_000 && f.count >= 20; };
+function failed(ip) {
+  const now = Date.now();
+  const f = fails.get(ip);
+  if (!f || now - f.start > 900_000) fails.set(ip, { start: now, count: 1 }); else f.count++;
+  if (fails.size > 10_000) fails.clear();
+}
+/** El código que manda la página en cada pedido (va con encodeURIComponent por si tiene tildes). */
+function inviteOf(req) {
+  try { return decodeURIComponent(String(req.headers['x-invite'] || '')); } catch { return ''; }
 }
 
 function validThumb(t) {
@@ -192,6 +238,41 @@ async function handle(req, res) {
   const [, resource, id, action] = parts;
 
   if (resource === 'health') return send(res, 200, { ok: true });
+
+  // ¿este código de invitación sirve?
+  if (resource === 'invite' && req.method === 'POST') {
+    const ip = clientIp(req);
+    if (tooManyFails(ip)) return send(res, 429, { error: 'too_many' });
+    const body = await readBody(req);
+    const ok = isInvite(body.code);
+    if (!ok) failed(ip);
+    return send(res, 200, { ok });
+  }
+
+  // modo admin: POST /api/admin { admin } da el código actual; PUT /api/admin/invite { admin, invite } lo cambia
+  if (resource === 'admin') {
+    const ip = clientIp(req);
+    if (tooManyFails(ip)) return send(res, 429, { error: 'too_many' });
+    const body = await readBody(req);
+    if (!isAdmin(body.admin)) { failed(ip); return send(res, 403, { error: 'forbidden' }); }
+    if (!id && req.method === 'POST') return send(res, 200, { ok: true, invite: savedInvite() });
+    if (id === 'invite' && req.method === 'PUT') {
+      const invite = String(body.invite ?? '').replace(/[\u0000-\u001f]/g, '').trim();
+      if (normCode(invite).length < 4 || invite.length > 40) return send(res, 400, { error: 'invalid_invite' });
+      qs.set.run('invite', invite);
+      okCodes = new Map();
+      return send(res, 200, { ok: true, invite });
+    }
+    return send(res, 404, { error: 'not_found' });
+  }
+
+  // todo lo demás, solo con el código de invitación
+  if (!isInvite(inviteOf(req))) {
+    const ip = clientIp(req);
+    if (tooManyFails(ip)) return send(res, 429, { error: 'too_many' });
+    failed(ip);
+    return send(res, 401, { error: 'invite' });
+  }
 
   if (resource === 'gallery' && req.method === 'GET') {
     if (!GALLERY_ENABLED) return send(res, 200, { items: [], enabled: false });

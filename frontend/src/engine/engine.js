@@ -7,7 +7,13 @@ import { artOf, drawArtCached, bitmapCached, scaleOf, stretchOf, STRETCH_LIMITS 
 
 const STOP = Object.freeze({ __stop: true });
 const MAX_CLONES = 300;
+const SPARK = 28; // tamaño más grande de los emojis de una explosión
 const BASE_FONT = 56;
+// El juego avanza siempre 60 pasos por segundo, sin importar cuántos cuadros por segundo muestre la pantalla.
+const STEP_MS = 1000 / 60;
+const MAX_CATCH_UP = 3; // pasos seguidos, como mucho, para alcanzar el tiempo real si la pantalla se atrasa
+// Ritmo de saltos y caídas: con menos de 1 se sube y se baja más suave, llegando a la misma altura.
+const AIR_PACE = 0.75;
 // emojis que ya vienen dibujados mirando a la izquierda: hay que espejarlos al revés que al resto
 const LEFT_FACING = new Set(['🦔', '🐢', '🐊', '🐘', '🐌']);
 const RAINBOW = ['#ff4d4d', '#ff9f1a', '#ffd93d', '#2ecc71', '#3d8bff', '#9b59ff'];
@@ -311,6 +317,9 @@ export class Engine {
     this.editable = true;
     this.tiltXY = { x: 0, y: 0 };
     this.resetWorldState();
+    this.stepAcc = 0;
+    this._catchUp = new MessageChannel(); // deja correr los programas entre un paso y el siguiente
+    this._catchUp.port1.onmessage = () => { this._stepping = false; this.pump(); };
     this._raf = requestAnimationFrame(this.tick);
     this._bindPointer();
   }
@@ -909,6 +918,8 @@ export class Engine {
 
   destroy() {
     this.stopThreads();
+    this.destroyed = true;
+    this._catchUp.port1.close();
     cancelAnimationFrame(this._raf);
     this.canvas.removeEventListener('pointerdown', this._onDown);
     this.canvas.removeEventListener('pointermove', this._onMove);
@@ -938,7 +949,7 @@ export class Engine {
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2, v = 2 + Math.random() * 5;
       this.particles.push({ x: s.x, y: s.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, decay: 0.02 + Math.random() * 0.02,
-        emoji: fmt(emoji) || '✨', size: 14 + Math.random() * 14, g: 0.08 });
+        emoji: fmt(emoji) || '✨', size: SPARK / 2 + Math.random() * (SPARK / 2), g: 0.08 });
     }
   }
 
@@ -1072,15 +1083,36 @@ export class Engine {
   }
 
   // ---------- bucle principal ----------
-  tick = () => {
+  tick = (now) => {
     this._raf = requestAnimationFrame(this.tick);
+    const dt = now - (this._lastTick ?? now - STEP_MS);
+    this._lastTick = now;
+    // en pantallas de 60 cuadros, un paso justo por cuadro (aunque el reloj varíe un poquito)
+    this.stepAcc = Math.min(this.stepAcc + (Math.abs(dt - STEP_MS) < 3 ? STEP_MS : dt), STEP_MS * MAX_CATCH_UP);
+    if (this._stepping) return;
+    // al armar se dibuja en todos los cuadros, así arrastrar se ve fluido
+    if (!this.pump() && this.editing) { this.updateCamera(); this.render(); }
+  };
+
+  /** Da los pasos que correspondan según el tiempo que pasó; solo se dibuja el último. */
+  pump() {
+    if (this.destroyed || this.stepAcc < STEP_MS - 1) return false;
+    this.stepAcc = Math.max(0, this.stepAcc - STEP_MS);
+    const more = this.stepAcc >= STEP_MS - 1;
+    if (more) { this._stepping = true; this._catchUp.port2.postMessage(0); }
+    this.step(!more);
+    return true;
+  }
+
+  /** Un paso del juego. */
+  step(draw) {
     this.frameNo = (this.frameNo || 0) + 1;
     if (this.running && this.intro) {
       // en pausa: se dibuja todo quieto y no avanza ningún programa
       if (!this.intro.shown) { this.intro.shown = true; this.cb.onIntro?.({ text: this.intro.text, lines: this.introLines() }); }
       for (const sp of this.sprites) sp.stepAnim(false);
       this.updateCamera();
-      this.render();
+      if (draw) this.render();
       return;
     }
     if (this.running && this.levelSeq) {
@@ -1088,7 +1120,7 @@ export class Engine {
       this.stepLevelSeq();
       for (const sp of this.sprites) sp.stepAnim(false);
       this.updateCamera();
-      this.render();
+      if (draw) this.render();
       return;
     }
     if (this.running && this.pendingLevel !== null) {
@@ -1104,13 +1136,13 @@ export class Engine {
     for (const sp of this.sprites) sp.stepAnim(this.running);
     this.stepParticles();
     this.updateCamera();
-    this.render();
+    if (draw) this.render();
     if (this.running) {
       const w = this.waiters;
       this.waiters = [];
       for (const x of w) (x.s.deleted ? x.rej(STOP) : x.res());
     }
-  };
+  }
 
   updateCamera() {
     if (this.followed && !this.followed.deleted) {
@@ -1161,14 +1193,14 @@ export class Engine {
       s._carry = null;
       s.onIce = false;
       const { hw, hh } = s.ext;
-      const prevBottom = s.y - hh;
+      const prevBottom = s.y - hh, wasOnGround = s.onGround;
       // en el primer cuadro, si quedó medio hundido en un piso (lo pusieron un poco bajo), se apoya arriba
       const first = s._physRun !== this.runId;
       s._physRun = this.runId;
-      s.vy = clamp(s.vy - s.gravity, -40, 40);
+      s.vy = clamp(s.vy - s.gravity * AIR_PACE, -40, 40);
       s.vx = clamp(s.vx, -40, 40);
       let nx = s.x + s.vx;
-      let ny = s.y + s.vy;
+      let ny = s.y + s.vy * AIR_PACE;
       s.onGround = false;
       if (ny - hh <= w.minY) {
         ny = w.minY + hh;
@@ -1186,7 +1218,9 @@ export class Engine {
         const overlapX = nx + hw * 0.7 > pb.l - mv.x && nx - hw * 0.7 < pb.r - mv.x;
         if (!overlapX) continue;
         // aterrizar arriba de la plataforma (y viajar con ella si se mueve)
-        if (s.vy <= 0 && (prevBottom >= pb.t - mv.y - 1 || (first && s.y > pb.t)) && ny - hh <= pb.t) {
+        // (si la plataforma baja, el que estaba parado baja pegado a ella)
+        const drop = wasOnGround ? Math.max(0, -mv.y) : 0;
+        if (s.vy <= 0 && (prevBottom >= pb.t - mv.y - 1 || (first && s.y > pb.t)) && ny - hh <= pb.t + drop) {
           ny = pb.t + hh;
           s.vy = Math.abs(s.vy) > 2.5 ? -s.vy * s.bounciness : 0;
           s.onGround = true;
@@ -1323,7 +1357,7 @@ export class Engine {
 
   // ---------- dibujo ----------
   drawSprite(c, s, onPen = false) {
-    const fs = (BASE_FONT * s.size) / 100;
+    let fs = (BASE_FONT * s.size) / 100;
     c.save();
     if (onPen) this.penTransform(c);
     c.translate(W / 2 + s.x, H / 2 - s.y);
@@ -1340,6 +1374,16 @@ export class Engine {
     const bright = s.effects.brightness + (!onPen && now < (s._hurtUntil || 0) ? 60 : 0);
     if (bright) f.push(`brightness(${clamp(100 + bright, 0, 300)}%)`);
     if (f.length) c.filter = f.join(' ');
+    if (!prof) {
+      // mientras cambia de tamaño (latidos, crecer) se achica una imagen ya hecha en vez de dibujar una por cuadro
+      if (s._drawnSize !== undefined && s._drawnSize !== s.size) s._resizing = now + 400;
+      s._drawnSize = s.size;
+      if (now < (s._resizing || 0)) {
+        const big = 2 ** (Math.ceil(Math.log2(fs) * 2) / 2);
+        c.scale(fs / big, fs / big);
+        fs = big;
+      }
+    }
     if (s.art) {
       drawArtCached(c, s.costumes[s.costume], fs, performance.now() / 1000 + (s.seed || 0), s.sw, s.sh);
       c.restore();
@@ -1580,12 +1624,21 @@ export class Engine {
       }
     }
 
+    const sparkQ = scaleOf(c);
     for (const p of this.particles) {
       c.globalAlpha = clamp(p.life, 0, 1);
       if (p.emoji) {
-        c.font = `${p.size}px ${EMOJI_FONT}`;
-        c.textAlign = 'center'; c.textBaseline = 'middle';
-        c.fillText(p.emoji, W / 2 + p.x, H / 2 - p.y);
+        // escribir un emoji en un tamaño nuevo es lentísimo (cada brillito tiene el suyo): se dibuja uno y se achica
+        const side = SPARK * 1.7;
+        const cv = bitmapCached(`chispa|${p.emoji}|${sparkQ}`, Math.ceil(side * sparkQ), Math.ceil(side * sparkQ), (o) => {
+          o.scale(sparkQ, sparkQ);
+          o.font = `${SPARK}px ${EMOJI_FONT}`;
+          o.textAlign = 'center'; o.textBaseline = 'middle';
+          o.fillStyle = '#222';
+          o.fillText(p.emoji, side / 2, side / 2);
+        });
+        const d = p.size * 1.7;
+        c.drawImage(cv, W / 2 + p.x - d / 2, H / 2 - p.y - d / 2, d, d);
       } else {
         c.fillStyle = p.color;
         c.save();

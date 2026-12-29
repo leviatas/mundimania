@@ -107,6 +107,12 @@ export function createEasy(E, STOP) {
     s.visible = false;
   }
 
+  /** Sube de a poquito (rápido al principio, suave al final), para los que no tienen física. */
+  async function rise(s, dist) {
+    const n = 20, ease = (k) => 1 - (1 - k) * (1 - k);
+    for (let i = 1; i <= n; i++) { s.y += dist * (ease(i / n) - ease((i - 1) / n)); await s.frame(); }
+  }
+
   async function blink(s, secs) {
     s._safe = true;
     const end = performance.now() + secs * 1000;
@@ -259,7 +265,7 @@ export function createEasy(E, STOP) {
           return;
         case 'bounce_other':
           playSound('salto');
-          if (o.physics) { o.vy = 24; o.onGround = false; } else { o.y += 60; }
+          if (o.physics) { o.vy = 24; o.onGround = false; } else rise(o, 60).catch(() => {});
           return;
         case 'teleport_other': {
           playSound('campana'); E.explode(o, '✨', 10);
@@ -323,7 +329,7 @@ export function createEasy(E, STOP) {
       case 'jump':
         playSound('salto');
         if (s.physics) s.jump(14);
-        else { const y0 = s.y; for (let i = 0; i < 16; i++) { s.y = y0 + Math.sin((i / 15) * Math.PI) * 40; await s.frame(); } s.y = y0; }
+        else { const y0 = s.y; for (let i = 0; i < 24; i++) { s.y = y0 + Math.sin((i / 23) * Math.PI) * 40; await s.frame(); } s.y = y0; }
         return;
       default:
     }
@@ -666,13 +672,13 @@ export function createEasy(E, STOP) {
       const j = num(f, 14, 0, 40);
       if (s.physics) { s.jump(j); return; }
       const y0 = s.y;
-      for (let i = 0; i < 16; i++) { s.y = y0 + Math.sin((i / 15) * Math.PI) * j * 3; await s.frame(); }
+      for (let i = 0; i < 24; i++) { s.y = y0 + Math.sin((i / 23) * Math.PI) * j * 3; await s.frame(); }
       s.y = y0;
     },
-    /** Impulso hacia arriba (trampolín). Sin física, sube de golpe. */
+    /** Impulso hacia arriba (trampolín). Sin física, sube suave. */
     launch(s, f) {
       const v = num(f, 24, 0, 40);
-      if (s.physics) { s.vy = v; s.onGround = false; } else s.y += v * 2.5;
+      if (s.physics) { s.vy = v; s.onGround = false; } else rise(s, v * 2.5).catch(() => {});
     },
     /** Sale rebotado para atrás, lejos del que lo golpeó. */
     knockback(s) {

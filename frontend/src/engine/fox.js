@@ -26,20 +26,21 @@ function gradient(c, y0, y1, ...stops) {
 }
 
 /** Pata con rodilla. a: ángulo del muslo (positivo = hacia adelante); bend: cuánto se dobla la rodilla. */
-function leg(c, x, y, a, bend, far) {
+const FOX_LEGS = { fur: FUR, furFar: FUR_FAR, sock: SOCK, sockFar: SOCK_FAR, line: LINE };
+export function leg(c, x, y, a, bend, far, col = FOX_LEGS) {
   const L1 = 0.125, L2 = 0.135;
   const kx = x + Math.sin(a) * L1, ky = y + Math.cos(a) * L1;
   const b = a - bend, fx = kx + Math.sin(b) * L2, fy = ky + Math.cos(b) * L2;
   const mx = mix(kx, fx, 0.35), my = mix(ky, fy, 0.35);
-  const fur = far ? FUR_FAR : FUR, sock = far ? SOCK_FAR : SOCK;
+  const fur = far ? col.furFar : col.fur, sock = far ? col.sockFar : col.sock;
   c.lineCap = 'round'; c.lineJoin = 'round';
-  const line = (w, col, pts) => {
-    c.strokeStyle = col; c.lineWidth = w; c.beginPath();
+  const line = (w, ink, pts) => {
+    c.strokeStyle = ink; c.lineWidth = w; c.beginPath();
     pts.forEach(([px, py], i) => (i ? c.lineTo(px, py) : c.moveTo(px, py))); c.stroke();
   };
-  const paw = (grow, col) => oval(c, fx + 0.025, fy + 0.012, 0.078 + grow, 0.05 + grow, col, -b * 0.5);
-  line(0.12 + OUT * 2, LINE, [[x, y], [kx, ky], [fx, fy]]);
-  paw(OUT, LINE);
+  const paw = (grow, ink) => oval(c, fx + 0.025, fy + 0.012, 0.078 + grow, 0.05 + grow, ink, -b * 0.5);
+  line(0.12 + OUT * 2, col.line, [[x, y], [kx, ky], [fx, fy]]);
+  paw(OUT, col.line);
   line(0.12, fur, [[x, y], [kx, ky], [mx, my]]);
   line(0.105, sock, [[mx, my], [fx, fy]]);
   paw(0, sock);
@@ -229,6 +230,22 @@ function foxHead(c, a, air, vy) {
   oval(c, 0.395, 0.046, 0.017, 0.01, 'rgba(255,255,255,.8)', 0.2);
 }
 
+/** Ángulo del muslo y doblez de la rodilla de una pata, según el paso o la pose en el aire. */
+export function stride(a, off, front) {
+  const run = a.amt, air = a.airK ?? (a.air ? 1 : 0), fall = (a.vy || 0) < 0;
+  const s = Math.sin(a.phase + off), k = Math.max(0, Math.cos(a.phase + off));
+  const jump = front ? (fall ? [0.55, 0.25] : [1.05, 0.75]) : (fall ? [-0.15, 0.35] : [-0.85, 0.15]);
+  return [mix(s * 0.62 * run, jump[0], air), mix(0.06 + k * 0.95 * run, jump[1], air)];
+}
+
+/** Se estira al saltar y se aplasta al caer al piso, apoyado en los pies (y = foot). */
+export function squash(c, a, foot) {
+  const air = a.airK ?? (a.air ? 1 : 0), land = a.land || 0, st = air * Math.min(0.07, Math.abs(a.vy || 0) * 0.005);
+  c.translate(0, foot);
+  c.scale(1 + land * 0.12 - st, 1 - land * 0.14 + st);
+  c.translate(0, -foot);
+}
+
 /** El zorro quieto, entero dentro de una caja de size x size (íconos de la interfaz). */
 export function drawFoxIcon(c, size) {
   const f = size / 1.72;
@@ -248,23 +265,14 @@ export function drawFox(c, a) {
   const bob = -Math.abs(Math.sin(ph)) * 0.045 * run * (1 - air);
   const breathe = Math.sin(a.t * 2.6) * 0.012 * (1 - run) * (1 - air);
   c.save();
-  // se estira al saltar y se aplasta al caer al piso, apoyado en los pies
-  const land = a.land || 0, st = air * Math.min(0.07, Math.abs(vy) * 0.005);
-  c.translate(0, 0.56);
-  c.scale(1 + land * 0.12 - st, 1 - land * 0.14 + st);
-  c.translate(0, -0.56);
+  squash(c, a, 0.56);
   c.lineJoin = 'round';
 
   // en el aire todo el cuerpo se inclina según suba o baje
   c.translate(0, 0.1); c.rotate(-air * Math.max(-0.22, Math.min(0.28, vy * 0.025)) + run * (1 - air) * Math.sin(ph * 2) * 0.03); c.translate(0, -0.1);
 
   const hip = 0.215;
-  const pose = (off, front) => {
-    const s = Math.sin(ph + off), k = Math.max(0, Math.cos(ph + off));
-    const ground = [s * 0.62 * run, 0.06 + k * 0.95 * run];
-    const jump = front ? (fall ? [0.55, 0.25] : [1.05, 0.75]) : (fall ? [-0.15, 0.35] : [-0.85, 0.15]);
-    return [mix(ground[0], jump[0], air), mix(ground[1], jump[1], air)];
-  };
+  const pose = (off, front) => stride(a, off, front);
   // los pies quedan en el piso aunque el cuerpo suba y baje
   leg(c, 0.25, hip + bob, ...pose(Math.PI, true), true);
   leg(c, -0.27, hip + bob, ...pose(0.35, false), true);

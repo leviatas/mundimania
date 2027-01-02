@@ -3,6 +3,7 @@ import { getBackground, isImageBg, W, H, EMOJI_FONT } from './backgrounds.js';
 import { bodyProfile, bodyExtents, drawBody } from './bodies.js';
 import { playSound, playNote, speak, setVolume, audioUnlock, stopSpeech } from './audio.js';
 import { drawCritter } from './critters.js';
+import { drawSticker, isLiving } from './sticker.js';
 import { createEasy } from './easy.js';
 import { artOf, drawArtCached, bitmapCached, scaleOf, stretchOf, STRETCH_LIMITS } from './art.js';
 
@@ -1380,15 +1381,13 @@ export class Engine {
     const bright = s.effects.brightness + (!onPen && now < (s._hurtUntil || 0) ? 60 : 0);
     if (bright) f.push(`brightness(${clamp(100 + bright, 0, 300)}%)`);
     if (f.length) c.filter = f.join(' ');
-    if (!prof) {
-      // mientras cambia de tamaño (latidos, crecer) se achica una imagen ya hecha en vez de dibujar una por cuadro
-      if (s._drawnSize !== undefined && s._drawnSize !== s.size) s._resizing = now + 400;
-      s._drawnSize = s.size;
-      if (now < (s._resizing || 0)) {
-        const big = 2 ** (Math.ceil(Math.log2(fs) * 2) / 2);
-        c.scale(fs / big, fs / big);
-        fs = big;
-      }
+    // mientras cambia de tamaño (latidos, crecer) se achica una imagen ya hecha en vez de dibujar una por cuadro
+    if (s._drawnSize !== undefined && s._drawnSize !== s.size) s._resizing = now + 400;
+    s._drawnSize = s.size;
+    if (now < (s._resizing || 0)) {
+      const big = 2 ** (Math.ceil(Math.log2(fs) * 2) / 2);
+      c.scale(fs / big, fs / big);
+      fs = big;
     }
     if (s.art) {
       drawArtCached(c, s.costumes[s.costume], fs, performance.now() / 1000 + (s.seed || 0), s.sw, s.sh);
@@ -1407,9 +1406,16 @@ export class Engine {
     const em = s.costumes[s.costume] ?? '❓';
     if (drawCritter(c, em, fs, s.anim, now / 1000 + s.seed, s.rotation === 'all')) { c.restore(); return; }
     const q = scaleOf(c), side = fs * 1.7;
+    const alive = isLiving(em);
+    if (alive) { // los personajes se hamacan al caminar y respiran cuando están quietos
+      const a = s.anim, k = Math.abs(Math.sin(a.phase)) * a.amt, br = Math.sin(a.t * 3 + s.seed) * 0.015 * (1 - a.amt);
+      if (s.rotation !== 'all') c.rotate(Math.sin(a.phase) * 0.09 * a.amt);
+      c.translate(0, fs * 0.42); c.scale(1 - k * 0.03 - br, 1 + k * 0.05 + br); c.translate(0, -fs * 0.42);
+    }
     const cv = bitmapCached(`emoji|${em}|${fs.toFixed(2)}|${q}|${onPen ? 0 : 1}`, Math.ceil(side * q), Math.ceil(side * q), (o) => {
       o.scale(q, q);
       o.translate(side / 2, side / 2);
+      if (alive) { o.setTransform(1, 0, 0, 1, 0, 0); drawSticker(o, em, (side * q) / 2, (side * q) / 2, fs * q); return; }
       if (!onPen) { o.shadowColor = 'rgba(20,20,60,.28)'; o.shadowBlur = fs * 0.12 * q; o.shadowOffsetY = fs * 0.05 * q; }
       o.font = `${fs}px ${EMOJI_FONT}`;
       o.textAlign = 'center';

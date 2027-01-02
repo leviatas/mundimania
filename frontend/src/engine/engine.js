@@ -2,6 +2,7 @@
 import { getBackground, isImageBg, W, H, EMOJI_FONT } from './backgrounds.js';
 import { bodyProfile, bodyExtents, drawBody } from './bodies.js';
 import { playSound, playNote, speak, setVolume, audioUnlock, stopSpeech } from './audio.js';
+import { drawCritter } from './critters.js';
 import { createEasy } from './easy.js';
 import { artOf, drawArtCached, bitmapCached, scaleOf, stretchOf, STRETCH_LIMITS } from './art.js';
 
@@ -1404,6 +1405,7 @@ export class Engine {
     if (st) c.scale(st.includes('w') ? s.sw : 1, st.includes('h') ? s.sh : 1);
     // el emoji (con su sombrita suave, para que no parezca pegado al fondo) se dibuja una vez y se pega como imagen
     const em = s.costumes[s.costume] ?? '❓';
+    if (drawCritter(c, em, fs, s.anim, now / 1000 + s.seed, s.rotation === 'all')) { c.restore(); return; }
     const q = scaleOf(c), side = fs * 1.7;
     const cv = bitmapCached(`emoji|${em}|${fs.toFixed(2)}|${q}|${onPen ? 0 : 1}`, Math.ceil(side * q), Math.ceil(side * q), (o) => {
       o.scale(q, q);

@@ -803,7 +803,7 @@ export default function App({ guest = null }) {
           <div className="pane-head">
             <span className="who-label">Programando a</span>
             <button className="who-btn" onClick={() => setWhoOpen((o) => !o)} aria-label="Elegir objeto para programar">
-              <CostumeIcon className="who-emoji" c={selected?.costumes[selected.costume] || ''} size={28} />
+              <CostumeIcon className="who-emoji" c={selected?.costumes[selected.costume] || ''} body={selected?.body} size={28} />
               <span className="who-name">{selected?.name}</span>
               <span className="who-caret">▼</span>
             </button>
@@ -842,7 +842,7 @@ export default function App({ guest = null }) {
               {scene.sprites.map((s) => (
                 <button key={s.id} className={`sprite-card ${s.id === selected?.id ? 'is-sel' : ''}`}
                   onClick={() => { setSelectedId(s.id); setWhoOpen(false); }}>
-                  <CostumeIcon className="sprite-emoji" c={s.costumes[s.costume] || s.costumes[0]} size={40} />
+                  <CostumeIcon className="sprite-emoji" c={s.costumes[s.costume] || s.costumes[0]} body={s.body} size={40} />
                   <span className="sprite-name">{s.name}</span>
                 </button>
               ))}

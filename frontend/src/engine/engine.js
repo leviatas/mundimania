@@ -154,7 +154,12 @@ class Sprite {
     if (d > 60) d = 0; // un salto de posición (teletransporte) no es caminar
     a.lx = this._x; a.ly = this._y;
     a.t = performance.now() / 1000;
+    const wasAir = a.air;
     a.air = running && this.physics && !this.onGround;
+    // para pasar suave de una pose a otra y flexionarse al aterrizar
+    a.airK = clamp((a.airK || 0) + (a.air ? 0.2 : -0.25), 0, 1);
+    a.land = wasAir && !a.air && (a.vy || 0) < -4 ? 1 : (a.land || 0) * 0.82;
+    a.vy = a.air ? this.vy : 0;
     const walking = a.air ? 0 : Math.min(1, d / 1.5);
     a.amt += (walking - a.amt) * (walking > a.amt ? 0.35 : 0.12);
     if (a.amt < 0.01) a.amt = 0;

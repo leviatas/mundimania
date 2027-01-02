@@ -114,7 +114,7 @@ export default function SpritePanel({ project, level = 0, levels = 1, onLevel, o
       <div className="sprite-list">
         {project.sprites.map((s) => (
           <button key={s.id} className={`sprite-card ${s.id === selectedId ? 'is-sel' : ''}`} onClick={() => onSelect(s.id)}>
-            <CostumeIcon className="sprite-emoji" c={s.costumes[s.costume] || s.costumes[0]} size={44} />
+            <CostumeIcon className="sprite-emoji" c={s.costumes[s.costume] || s.costumes[0]} body={s.body} size={44} />
             <span className="sprite-name">{s.name}</span>
           </button>
         ))}
@@ -170,7 +170,7 @@ export default function SpritePanel({ project, level = 0, levels = 1, onLevel, o
             <span className="label">Disfraces</span>
             {sel.costumes.map((c, i) => (
               <span key={i} className={`costume ${i === sel.costume ? 'is-sel' : ''}`}>
-                <button onClick={() => onUpdate(sel.id, { costume: i })}><CostumeIcon c={c} size={30} /></button>
+                <button onClick={() => onUpdate(sel.id, { costume: i })}><CostumeIcon c={c} body={sel.body} size={30} /></button>
                 {sel.costumes.length > 1 && (
                   <button className="costume-x" aria-label="Quitar disfraz" onClick={() => {
                     const costumes = sel.costumes.filter((_, j) => j !== i);

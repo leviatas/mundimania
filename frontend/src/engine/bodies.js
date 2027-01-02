@@ -2,6 +2,7 @@
 // Se dibujan con formas simples y se animan: patas al caminar, pose al saltar, cola y respiración.
 // Todas las medidas están en "fs" (tamaño de letra del objeto); y crece hacia abajo, x hacia donde mira.
 import { EMOJI_FONT } from './backgrounds.js';
+import { drawFox } from './fox.js';
 
 const Q = (fur, o = {}) => ({ kind: 'quad', fur, ...o });
 const B = (fur, o = {}) => ({ kind: 'biped', fur, ...o });
@@ -21,7 +22,7 @@ const RAW = {
   '🐭': Q('#a9a9b8', { belly: '#e6e6ee', tail: 'thin', tailColor: '#f3a6b8', small: true }),
   '🐹': Q('#f2b56b', { belly: '#fbe6c8', tail: 'none', small: true }),
   '🐰': Q('#e9e4e0', { belly: '#ffffff', tail: 'puff' }),
-  '🦊': Q('#f07a2a', { belly: '#fff2e6', tail: 'fluffy', tailTip: '#ffffff' }),
+  '🦊': { kind: 'fox' }, // dibujado entero, ver fox.js
   '🐯': Q('#f5a623', { belly: '#fff4dc', tail: 'long', stripes: '#3b2a1a' }),
   '🦁': Q('#e3a53c', { belly: '#f8dca6', tail: 'tuft', tailTip: '#8a5a1e' }),
   '🐮': Q('#ffffff', { spots: '#2b2b2b', tail: 'tuft', tailTip: '#2b2b2b', hooves: '#555' }),
@@ -59,6 +60,7 @@ function norm(e) { return String(e ?? '').replace(/\uFE0F/g, '').trim(); }
 // Medidas de cada tipo (en fs). top/bottom: extremo de la figura; hw: media anchura para los choques.
 const GEO = {
   quad: { top: -0.59, bottom: 0.56, hw: 0.66 },
+  fox: { top: -0.59, bottom: 0.56, hw: 0.66 }, // igual que quad, para que los niveles ya armados no cambien
   biped: { top: -0.7, bottom: 0.74, hw: 0.34 },
 };
 
@@ -124,7 +126,8 @@ export function drawBody(c, p, fs, emoji, anim) {
   c.save();
   c.translate(0, -((g.top + g.bottom) / 2) * k); // centrar la figura
   c.scale(k, k);
-  if (p.kind === 'quad') drawQuad(c, p, emoji, anim, fs / k);
+  if (p.kind === 'fox') drawFox(c, anim);
+  else if (p.kind === 'quad') drawQuad(c, p, emoji, anim, fs / k);
   else drawBiped(c, p, emoji, anim, fs / k);
   c.restore();
 }
